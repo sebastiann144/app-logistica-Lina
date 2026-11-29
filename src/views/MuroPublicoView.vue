@@ -47,6 +47,8 @@ const opcionesVehiculos = computed(() => {
 
 const cargandoVehiculos = computed(() => datos.cargando)
 const sinVehiculos = computed(() => !cargandoVehiculos.value && !opcionesVehiculos.value.length)
+// Al registrar la hora de entrada, el prestamo queda devuelto automaticamente.
+const estadoFormPrestamo = computed(() => (formPrestamo.value.horaEntrada ? 'Devuelto' : 'En uso'))
 
 // ---------------------------------------------------------------
 // Modales
@@ -120,7 +122,6 @@ async function abrirModalPrestamo(item) {
         horaSalida: item.horaSalida || '',
         fechaEntrada: item.fechaEntrada || '',
         horaEntrada: item.horaEntrada || '',
-        estado: item.estado || 'En uso',
         obs: item.obs || '',
       }
     : {
@@ -131,7 +132,6 @@ async function abrirModalPrestamo(item) {
         horaSalida: ahora(),
         fechaEntrada: '',
         horaEntrada: '',
-        estado: 'En uso',
         obs: '',
       }
   modalPrestamo.value = true
@@ -187,7 +187,7 @@ async function guardarPrestamo() {
     horaSalida: f.horaSalida || null,
     fechaEntrada: f.fechaEntrada || null,
     horaEntrada: f.horaEntrada || null,
-    estado: f.estado,
+    estado: estadoFormPrestamo.value,
     obs: f.obs,
   }
   if (f.id) await actualizar('prestamos', f.id, obj)
@@ -453,10 +453,11 @@ function verFirma(dataUrl) {
         <div><label>Hora Entrada</label><input v-model="formPrestamo.horaEntrada" type="time" /></div>
         <div>
           <label>Estado</label>
-          <select v-model="formPrestamo.estado">
-            <option value="En uso">En uso</option>
-            <option value="Devuelto">Devuelto</option>
-          </select>
+          <input
+            :value="estadoFormPrestamo"
+            readonly
+            style="background: #f3f4f6; font-weight: 600"
+          />
         </div>
         <div class="full"><label>Observaciones</label><textarea v-model="formPrestamo.obs" rows="2" /></div>
         <div class="full" style="display: flex; gap: 0.5rem; justify-content: flex-end; margin-top: 0.3rem">
