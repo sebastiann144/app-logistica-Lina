@@ -1,25 +1,26 @@
 # Entrega del proyecto · Clase Alpha
 
-Fecha prevista de entrega: **2026-11-03**.
-
 ## Estado actual
 
 - Rama de trabajo: `dev`.
-- Último commit de la app: `a341474` (corregida la sesión anónima de la barra de acceso).
-- `main` queda intacta.
-- Producción **todavía** muestra la app vieja; el despliegue se hace el día de la entrega.
+- Último commit relevante: `9624626` (devolución automática de préstamos por hora de entrada).
+- `main` queda intacta hasta validación.
+- Staging desplegado en: `https://clase-alpha-dev.web.app`
+- Producción (sin tocar): `https://prestamo-revision--carro-alpha.web.app`
 - `npm run lint` y `npm run build` pasan.
-- No se migraron datos de Firestore: los 26 registros actuales siguen igual.
+- No se migraron datos de Firestore; los registros viejos se conservan.
 
-## Antes de salir de casa
+## Cambios recientes
 
-- [ ] Confirmar que la cuenta tiene permiso **Editor** o **Owner** en el proyecto Firebase
-      `prestamo-revision--carro-alpha`.
-- [ ] Confirmar el correo y la contraseña del administrador para la demostración.
-- [ ] Confirmar que el equipo tiene Node.js 22.18+ o 24.12+.
-- [ ] Opcional: cambiar la rama por defecto de GitHub a `dev`.
+- Checklist rehecho como hoja física por canasta/operario: sin códigos, sin Conductor, sin vehículo/dirección/responsable del conjunto.
+- Sonido identificado por color; Grabación por número 1-8; una firma por parada.
+- Elementos fijos (“números rojos”) marcados por servicio.
+- Vencimiento a 4 días; hoja vencida se abre en blanco.
+- Trazabilidad por referencia, exportar CSV e imprimir.
+- Muro público: selector de vehículos visible para visitantes.
+- Préstamos: al registrar hora de entrada queda `Devuelto` automáticamente (Prestamo Carros y Muro).
 
-## 1. Validar la versión local
+## Validar en local
 
 ```powershell
 cd C:\Users\sebas\app-logistica-Lina
@@ -28,93 +29,67 @@ git pull origin dev
 npm install
 npm run lint
 npm run build
-npm run preview
+npm run dev
 ```
 
-Abrir `http://localhost:4173/` y probar:
+Abrir `http://localhost:5173/`.
 
-- [ ] El Muro Público carga datos.
-- [ ] La barra muestra `Visitante` y el botón `Iniciar sesión como admin`.
-- [ ] El botón abre el login; no se queda cambiando entre “Iniciar sesión” y “Cerrar sesión”.
-- [ ] El admin puede iniciar sesión y cerrar sesión.
-- [ ] Inventario: los monitores no salen en “Uso común”.
-- [ ] Inventario: “Uso común” incluye escritorios, impresoras y “Otros”.
-- [ ] Las sillas de oficina asignadas muestran su responsable.
-- [ ] Equipos Asignados: el selector no muestra equipos de uso común.
-- [ ] El formulario de asignación muestra los accesorios.
-- [ ] El filtro `Disponible / Asignado / Devuelto` funciona.
-- [ ] La pestaña `Devoluciones` muestra los registros devueltos.
-- [ ] Al asignar un equipo, el responsable se refleja en Inventario.
-- [ ] Al devolverlo, vuelve a quedar disponible.
-- [ ] Checklist de Despacho y navegación móvil cargan sin errores.
+## Despliegue (solo hosting)
 
-## 2. Desplegar a Firebase Hosting
-
-La CLI de Firebase no está instalada globalmente en este equipo. Se puede usar con `npx`:
+La CLI no está instalada globalmente; usar `npx`:
 
 ```powershell
 npx firebase-tools@latest login
-npx firebase-tools@latest projects:list
 npx firebase-tools@latest use prestamo-revision--carro-alpha
-npx firebase-tools@latest deploy --only hosting
 ```
 
-Alternativa, si se prefiere instalar la CLI:
+### Staging (por defecto)
 
 ```powershell
-npm install -g firebase-tools
-firebase login
-firebase use prestamo-revision--carro-alpha
-firebase deploy --only hosting
+npm run build
+npx firebase-tools@latest deploy --only hosting:dev -m "Mensaje"
 ```
 
-> **Importante:** usar siempre `--only hosting`.
-> No ejecutar `firebase deploy` sin esa opción ni desplegar reglas de Firestore.
-> Las reglas reales de producción no coinciden con el archivo del repositorio.
+URLs:
+- `https://clase-alpha-dev.web.app`
+- `https://clase-alpha-dev.firebaseapp.com`
 
-Si aparece un error de permisos, pedir acceso **Editor/Owner** en Firebase Console antes de
-seguir. No cambiar las reglas para “hacer que funcione”.
+### Producción (solo con autorización explícita)
 
-## 3. Verificar producción
+```powershell
+npm run build
+npx firebase-tools@latest deploy --only hosting:prod -m "Mensaje"
+```
 
-Abrir:
-
+URLs:
 - `https://prestamo-revision--carro-alpha.web.app`
 - `https://prestamo-revision--carro-alpha.firebaseapp.com`
 
-Hacer una recarga forzada con `Ctrl + Shift + R` y repetir el checklist corto:
+> **Importante:** no ejecutar `firebase deploy --only hosting` sin `:dev` o `:prod`, porque desplegaría en ambos targets.
+> No desplegar reglas de Firestore.
 
-- [ ] Muro Público como visitante.
-- [ ] Login del administrador.
-- [ ] Inventario y equipos asignados.
-- [ ] Devoluciones.
+## Verificación rápida en staging
+
+- [ ] Muro público en incógnito: `+ Reservar` y `+ Registrar` muestran vehículo.
+- [ ] Préstamo de carro: al poner hora de entrada queda `Devuelto` automáticamente.
+- [ ] Login Admin.
+- [ ] Checklist: Sonido pide color, Grabación pide 1-8.
+- [ ] Checklist: una firma por parada, elementos fijos en rojo.
+- [ ] Historial/Trazabilidad sin códigos.
+- [ ] Hoja vencida se abre en blanco.
 - [ ] Consola del navegador sin errores rojos.
 
-## 4. Demostración para Lina y el jefe
-
-Orden sugerido, aproximadamente 5 minutos:
-
-1. Abrir el Muro Público como visitante y mostrar que no hace falta cuenta para consultar.
-2. Entrar como administrador.
-3. Mostrar Inventario: uso común separado de equipos asignables.
-4. Mostrar una silla de oficina con su responsable.
-5. Crear una asignación con accesorios y ver el cambio reflejado en Inventario.
-6. Registrar una devolución y mostrar el filtro `Devuelto` y la pestaña `Devoluciones`.
-7. Mostrar Checklist de Despacho y la navegación móvil.
-
-## 5. Si algo falla después de publicar
+## Rollback
 
 Firebase Hosting conserva versiones anteriores:
+Firebase Console → Hosting → Historial de versiones → **Rollback**.
 
-1. Ir a Firebase Console → Hosting → Historial de versiones.
-2. Elegir la versión anterior y usar **Rollback**.
+El despliegue no toca Firestore.
 
-El despliegue no toca Firestore, así que los datos no se pierden al revertir el hosting.
+## Pendientes
 
-## Pendientes no bloqueantes
-
-- La “C” de Clase Alpha cuando el menú lateral está colapsado.
-- Mejora opcional de la vista de visitante.
-- Tema de Diana / préstamo del carro: descartado por ahora.
-- Sincronización en tiempo real entre pestañas: no está implementada; el flujo actual
-  recarga al asignar o devolver.
+- Validación final de Lina en staging.
+- Producción y merge a `main` solo tras aprobación.
+- Notificaciones, reservas múltiples de invitados, fotos: diferidos.
+- RFID: lo maneja otro equipo.
+- No desplegar reglas de Firestore ni migrar los 10 registros viejos.

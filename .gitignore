@@ -22,6 +22,7 @@ coverage
 # Credenciales de servidor: NUNCA deben ir al repositorio
 service-account.json
 *service-account*.json
+.firebase/
 .firebase/*.log
 
 # Editor directories and files
@@ -47,3 +48,4 @@ __screenshots__/
 
 # Vite
 *.timestamp-*-*.mjs
+.aider*
