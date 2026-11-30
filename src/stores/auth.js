@@ -1,7 +1,4 @@
-// Sesion de Firebase y roles.
-//
-// Traduccion de la seccion "AUTH" de index.html (lineas 1303-1386) mas el
-// inicio de sesion anonimo que usaba muro-publico.html (lineas 432-461).
+// Maneja el acceso: quién entra, qué puede ver y cuándo se considera listo.
 import { computed, ref } from 'vue'
 import { defineStore } from 'pinia'
 import {
@@ -23,16 +20,15 @@ export const useAuthStore = defineStore('auth', () => {
   const avisoReset = ref('')
 
   const email = computed(() => usuario.value?.email || '')
-  // La sesion anonima es la que usa el muro publico para poder leer Firestore.
-  // No es una cuenta real: la barra de sesion no debe ofrecer "Cerrar sesion"
-  // para ella, porque al cerrarla se vuelve a crear automaticamente.
+  // El muro público entra como visitante para poder leer datos. No es una cuenta
+  // real: cerrarla solo la crearía de nuevo, así que el botón ofrece iniciar sesión.
   const esAnonimo = computed(() => !!usuario.value?.isAnonymous)
   const esCuentaReal = computed(() => !!usuario.value && !esAnonimo.value)
   const esAdmin = computed(() => email.value === ADMIN_EMAIL)
   const esEditorEquipos = computed(() => email.value === EDITOR_EQUIPOS_EMAIL)
   const esVisitanteMant = computed(() => email.value === VISITANTE_MANT_EMAIL)
 
-  // Permisos de navegacion (antes eran los items "admin-only" del menu).
+  // Permisos para decidir qué opciones del menú ve cada persona.
   const puedeVerMantEquipos = computed(() => esAdmin.value || esVisitanteMant.value)
   const puedeVerEquiposAsignados = computed(() => esAdmin.value || esEditorEquipos.value)
   const puedeEditarEquipos = computed(() => esAdmin.value || esEditorEquipos.value)
@@ -46,9 +42,8 @@ export const useAuthStore = defineStore('auth', () => {
   let iniciado = false
   let resolverListo = null
   let intentandoAnonimo = false
-  // Se resuelve cuando ya se sabe quien es el usuario Y, si no hay cuenta, ya se
-  // intento abrir la sesion anonima. El router la espera antes de decidir si
-  // puede mostrar una ruta de admin y App.vue antes de pedir los datos.
+  // Se completa cuando ya sabemos quién hay detrás (o ya intentamos la sesión de
+  // visitante). El router y App.vue esperan antes de decidir rutas o pedir datos.
   const promesaListo = new Promise((resolve) => {
     resolverListo = resolve
   })
@@ -61,8 +56,8 @@ export const useAuthStore = defineStore('auth', () => {
     resolverListo()
   }
 
-  // Si Firebase no responde (red lenta), no se deja el Muro en blanco para
-  // siempre: a los 12 s se muestra el error con boton de reintentar.
+  // Si Firebase tarda demasiado, mostramos el error con botón de reintentar en vez
+  // de dejar el muro en blanco.
   function conLimite(promesa) {
     return Promise.race([
       promesa,
@@ -72,14 +67,13 @@ export const useAuthStore = defineStore('auth', () => {
     ])
   }
 
-  // Se llama una sola vez al arrancar la app (ver App.vue).
+  // Se llama una sola vez al arrancar la app.
   function iniciar() {
     if (iniciado) return promesaListo
     iniciado = true
     cargandoSesion.value = true
-    // Red de seguridad: si Firebase ni siquiera entrega el estado inicial de la
-    // sesion (red caida a medias), no se deja la app en "Conectando..." para
-    // siempre.
+    // Si ni siquiera llega el primer estado de sesión, salimos del "Conectando..."
+    // para no quedarnos colgados.
     setTimeout(() => {
       if (listo.value) return
       errorSesion.value =
@@ -95,14 +89,13 @@ export const useAuthStore = defineStore('auth', () => {
         resolver()
         return
       }
-      // No hay cuenta: el muro publico y las reglas de Firestore necesitan una
-      // sesion (request.auth != null), asi que se entra como anonimo.
+      // Sin cuenta, el muro necesita una sesión para leer datos; entramos como visitante.
       if (intentandoAnonimo) return
       intentandoAnonimo = true
       cargandoSesion.value = true
       try {
         await conLimite(signInAnonymously(auth))
-        // onAuthStateChanged volvera a llamar con el usuario anonimo.
+        // onAuthStateChanged volverá a avisar con el usuario visitante.
       } catch (e) {
         console.error('No se pudo iniciar la sesion anonima', e)
         errorSesion.value =
@@ -120,7 +113,7 @@ export const useAuthStore = defineStore('auth', () => {
     return iniciar()
   }
 
-  // Equivale a las comprobaciones de cambiarTab(): que rol puede ver que.
+  // Comprueba qué rol puede entrar en cada ruta.
   function puede(requiere) {
     if (!requiere) return true
     if (requiere === 'admin') return esAdmin.value
@@ -171,7 +164,7 @@ export const useAuthStore = defineStore('auth', () => {
     await signOut(auth)
   }
 
-  // Reintenta la sesion anonima cuando fallo la conexion inicial.
+  // Vuelve a abrir la sesión de visitante si falló la primera conexión.
   async function reintentarSesion() {
     if (usuario.value) {
       errorSesion.value = ''
@@ -192,9 +185,8 @@ export const useAuthStore = defineStore('auth', () => {
     }
   }
 
-  // Comportamiento del boton de la barra de sesion:
-  // si hay una cuenta real (admin, editor o mantenimiento) cierra sesion; si
-  // solo esta la sesion anonima del muro publico, abre el modal de acceso.
+  // El botón de la barra cierra la sesión si hay una cuenta real; si solo hay
+  // visita al muro, abre el acceso.
   function alPresionarBotonSesion() {
     if (esCuentaReal.value) {
       cerrarSesion()

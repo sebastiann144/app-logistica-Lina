@@ -1,8 +1,6 @@
-// Configuracion del proyecto Firebase de Clase Alpha.
-//
-// Las llaves de una app Web de Firebase no son secretas (terminan en el navegador
-// de todas formas); por eso se pueden dejar aqui como respaldo y sobreescribirse
-// con un archivo `.env` para apuntar a otro proyecto (por ejemplo, uno de pruebas).
+// Datos para conectarse al proyecto Firebase de Clase Alpha.
+// Las llaves web no son secretas: llegan al navegador. Se pueden cambiar desde
+// `.env` para usar otro proyecto, por ejemplo uno de pruebas.
 const env = import.meta.env
 
 export const firebaseConfig = {
@@ -16,7 +14,7 @@ export const firebaseConfig = {
   measurementId: env.VITE_FIREBASE_MEASUREMENT_ID || 'G-VNJPDRPPJL',
 }
 
-// Correos con permisos especiales dentro de la aplicacion.
+// Correos con permisos especiales en la app.
 export const ADMIN_EMAIL = env.VITE_ADMIN_EMAIL || 'operacionesclasealpha@gmail.com'
 export const EDITOR_EQUIPOS_EMAIL =
   env.VITE_EDITOR_EQUIPOS_EMAIL || 'gestionhumanaclasealpha@gmail.com'

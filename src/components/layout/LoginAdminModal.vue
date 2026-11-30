@@ -4,8 +4,7 @@ import BaseModal from '@/components/ui/BaseModal.vue'
 import { ADMIN_EMAIL } from '@/firebase'
 import { useAuthStore } from '@/stores/auth'
 
-// Traduccion del <div id="modalLoginAdmin"> y de iniciarSesionAdmin() /
-// restablecerContrasena() de index.html (lineas 1170-1184 y 1356-1386).
+// Modal de acceso para cuentas con permisos y recuperación de contraseña.
 const auth = useAuthStore()
 
 const email = ref(ADMIN_EMAIL)

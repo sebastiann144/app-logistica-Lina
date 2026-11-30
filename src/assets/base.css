@@ -1,9 +1,4 @@
-/* ============================================================
-   Estilos compartidos por toda la aplicacion.
-   Extraidos del bloque <style> de la antigua public/index.html.
-   Lo que es exclusivo de una pantalla vive en el <style scoped>
-   de su propio componente.
-   ============================================================ */
+/* Estilos generales de la aplicación */
 
 * {
   margin: 0;
@@ -548,7 +543,7 @@ tr:hover td {
   border-color: #0f3460;
 }
 
-/* Caja de reservas compartida (Muro Publico y Prestamo Equipos). */
+/* Caja de reservas del Muro Público y de Préstamo de Equipos */
 .reserva-box {
   border-radius: 10px;
   padding: 0.6rem 0.8rem;
@@ -611,7 +606,7 @@ tr:hover td {
   margin-bottom: 0.75rem;
 }
 
-/* Estado de conexion inicial (App.vue). */
+/* Aviso de conexión al abrir la aplicación */
 .estado-conexion {
   text-align: center;
   padding: 2rem 1rem;

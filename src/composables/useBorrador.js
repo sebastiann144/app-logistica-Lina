@@ -1,11 +1,7 @@
-// Borrador automatico de formularios en localStorage.
+// Guarda lo que se está escribiendo para que una recarga no borre el formulario.
+// Los borradores caducan a los 7 días y se borran al guardar el registro.
 //
-// Firestore sigue siendo la unica fuente de verdad: esto solo guarda lo que el
-// usuario esta escribiendo (sin enviar) para que una recarga accidental no
-// borre el formulario. Los borradores caducan a los 7 dias y se eliminan al
-// guardar el registro.
-//
-// Uso tipico en un modal:
+// En un modal:
 //
 //   const borrador = useBorrador({
 //     clave: 'prestamo-carro',
@@ -47,21 +43,18 @@ export function useBorrador({
     try {
       localStorage.removeItem(llave)
     } catch {
-      // localStorage no disponible (modo privado): se ignora.
+      // Modo privado sin localStorage: no pasa nada.
     }
   }
 
-  // Marca el estado actual como "formulario nuevo" y borra cualquier borrador
-  // anterior. Se llama al abrir un modal para que el formulario vacio no se
-  // guarde como borrador.
+  // Al abrir un modal, descartamos el borrador anterior para no guardar un formulario vacío.
   function reiniciar() {
     quitar()
     restaurado.value = false
     base = JSON.stringify(instantanea())
   }
 
-  // Se llama despues de guardar en Firestore: el formulario deja de ser un
-  // borrador y no se vuelve a escribir al desmontar la vista.
+  // Después de guardar, el formulario deja de ser borrador y no se vuelve a escribir al salir.
   function limpiar() {
     reiniciar()
   }
@@ -125,9 +118,8 @@ export function useBorrador({
   }
 
   onMounted(() => {
-    // La base es el formulario inicial, ANTES de aplicar el borrador. Así el
-    // cambio que produce la restauración sí se vuelve a guardar y el borrador
-    // no se borra solo a los 400 ms (seguiría disponible si se recarga otra vez).
+    // Tomamos la base antes de restaurar: así el cambio sigue contando como cambio
+    // y el borrador no se borra solo a los 400 ms.
     base = JSON.stringify(instantanea())
     restaurar()
   })

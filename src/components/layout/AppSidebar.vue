@@ -4,7 +4,7 @@ import { ITEMS_MENU } from '@/nav'
 import { useAuthStore } from '@/stores/auth'
 
 const auth = useAuthStore()
-// El original expandia la barra al pasar el mouse y con el clic en la marca.
+// La barra se abre al pasar el mouse o al hacer clic en la marca.
 const expandido = ref(false)
 </script>
 

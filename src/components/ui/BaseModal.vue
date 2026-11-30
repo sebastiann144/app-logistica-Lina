@@ -1,6 +1,6 @@
 <script setup>
-// Reemplaza a los <div class="modal-overlay"> + cerrarModal(id) del original.
-// Uso:  <BaseModal :abierto="x" @cerrar="x = false"> ... </BaseModal>
+// Modal reutilizable: se cierra al hacer clic fuera o al emitir 'cerrar'.
+// Uso: <BaseModal :abierto="x" @cerrar="x = false"> ... </BaseModal>
 defineProps({
   abierto: { type: Boolean, default: false },
   ancho: { type: String, default: '' },

@@ -1,12 +1,6 @@
 // Datos de Firestore compartidos por todas las pantallas.
-//
-// Es la traduccion de las variables globales + cargarDatos() de index.html
-// (lineas 1215-1255 y 1391-1454). El original cargaba las 14 colecciones de una
-// sola vez al iniciar; aqui se conserva esa idea para que cualquier vista pueda
-// leer datos.heroe sin volver a consultar Firestore.
-//
-// (El respaldo en localStorage del original se elimino a proposito: Firestore es
-// la unica fuente de verdad.)
+// Se cargan al iniciar para que las vistas los lean sin volver a consultar la nube.
+// Firestore manda: en localStorage solo se guardan borradores de formularios.
 import { ref } from 'vue'
 import { defineStore } from 'pinia'
 import { listar, listarTodos } from '@/services/firestore'
@@ -26,11 +20,9 @@ export const COLECCIONES = [
   'equipos',
   'reservasEquipos',
   'inventario',
-  // La pantalla de Checklist de Despacho guarda aqui (checklistDespachoRutas).
-  // `checklistDespacho` era una lista vieja de index.html que quedo vacia y no
-  // la mostraba ningun elemento del DOM.
+  // Checklist de Despacho guarda sus rutas aquí.
   'checklistDespachoRutas',
-  // Modelo nuevo de rutas con paradas y trazabilidad.
+  // Rutas con paradas y seguimiento.
   'checklistRutas',
 ]
 
@@ -52,13 +44,12 @@ export const useDatosStore = defineStore('datos', () => {
   const checklistRutas = ref([])
 
   const cargando = ref(false)
-  // true cuando termino al menos un intento de carga (con o sin error). Las
-  // vistas lo usan para distinguir "cargando" de "sin datos" y no mostrar
-  // estados vacios mientras Firestore responde.
+  // Se enciende al terminar el primer intento, incluso si hubo error. Así las
+  // vistas no muestran "sin datos" mientras todavía está cargando.
   const cargado = ref(false)
   const error = ref('')
 
-  // Permite leer/escribir una coleccion por su nombre (como ESTADOS[nombre] del original).
+  // Permite acceder a una colección por su nombre.
   const refs = {
     vehiculos,
     mantenimientos,
@@ -81,8 +72,8 @@ export const useDatosStore = defineStore('datos', () => {
     return refs[nombre] || null
   }
 
-  // Estas colecciones no tienen `createdAt` en todos los documentos: orderBy
-  // los excluiria y los contadores saldrian mal.
+  // Algunos registros antiguos no tienen `createdAt`; ordenar por ese campo los
+  // dejaría fuera de los contadores.
   function cargarColeccion(nombre) {
     return ['checklistDespachoRutas', 'checklistRutas'].includes(nombre)
       ? listarTodos(nombre)
@@ -95,7 +86,7 @@ export const useDatosStore = defineStore('datos', () => {
     r.value = nombre === 'inventario' ? arr.map(normalizarInventario) : arr
   }
 
-  // Recarga una sola coleccion (se usa despues de crear/editar/eliminar).
+  // Recarga una sola colección después de crear, editar o borrar algo.
   async function recargar(nombre) {
     try {
       aplicar(nombre, await cargarColeccion(nombre))

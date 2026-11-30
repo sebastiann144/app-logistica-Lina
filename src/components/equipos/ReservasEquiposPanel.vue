@@ -1,15 +1,8 @@
 <script setup>
-// Reservas de equipos.
-//
-// En el index.html original esta caja vivia solo en el Muro Publico
-// (muroReservasEquiposList, linea 736). Lina no la encontraba desde la pestana
-// de equipos, asi que ahora es un componente compartido:
-//  - compacto (Muro Publico): misma caja verde de siempre.
-//  - completo (Prestamo Equipos): tarjeta con tabla y acciones.
-//
-// El formulario de reserva tambien vive aqui, de modo que se puede reservar
-// desde las dos pantallas. La confirmacion (admin) genera el prestamo en la
-// coleccion `equipos`, igual que hacia confirmarReservaEquipo() del original.
+// Reservas de equipos, disponibles en el Muro Público y en Préstamo de Equipos.
+// La versión compacta muestra un resumen; la completa, una tabla con acciones.
+// El formulario vive aquí para poder reservar desde cualquiera de las dos pantallas.
+// Al confirmar (solo admin), se crea el préstamo en `equipos` y la reserva sale de la lista.
 import { computed, ref } from 'vue'
 import BaseModal from '@/components/ui/BaseModal.vue'
 import FirmaCanvas from '@/components/ui/FirmaCanvas.vue'
@@ -97,7 +90,7 @@ async function guardar() {
   }
 }
 
-// Genera el prestamo automatico (solo admin), igual que el original.
+// Genera el préstamo automático al confirmar (solo admin).
 async function confirmar(r) {
   if (!auth.esAdmin) return
   if (!confirm(`¿Confirmar la reserva de ${r.equipo} para ${r.solicitante}?`)) return
@@ -141,7 +134,7 @@ function verFirma(dataUrl) {
 </script>
 
 <template>
-  <!-- ============ MODO COMPACTO (Muro Publico) ============ -->
+  <!-- Vista compacta: Muro Público -->
   <div v-if="compacto" class="reserva-box reserva-box-equipos">
     <div class="reserva-head">
       <span class="reserva-title" style="color: #166534">📅 Reservas Equipos</span>
@@ -176,7 +169,7 @@ function verFirma(dataUrl) {
     </div>
   </div>
 
-  <!-- ============ MODO COMPLETO (Prestamo Equipos) ============ -->
+  <!-- Vista completa: Préstamo de Equipos -->
   <div v-else class="card">
     <div class="reserva-head">
       <div style="display: flex; align-items: center; gap: 0.5rem">
@@ -239,7 +232,7 @@ function verFirma(dataUrl) {
     </div>
   </div>
 
-  <!-- ============ MODAL RESERVA EQUIPO (muro-publico.html) ============ -->
+  <!-- Formulario para reservar un equipo -->
   <BaseModal :abierto="modal" @cerrar="modal = false">
     <h2>Reservar Equipo</h2>
     <p v-if="restaurado" class="borrador-aviso">

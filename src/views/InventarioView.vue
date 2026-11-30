@@ -1,17 +1,8 @@
 <script setup>
-// Inventario Eq. (tab "Inventario Equipos de Oficina").
+// Inventario de equipos de oficina, agrupado por referencia y tipo.
 //
-// Traduccion del tab `tabInvEquipos` de index.html (lineas 764-789), de sus dos
-// modales `modalInv` (791-847) y `modalTipo` (849-857) y del bloque de JS
-// "INVENTARIO (agrupado por Referencia)" (lineas 3704-4154).
-//
-// Lo que el original resolvia generando el HTML a mano desde la variable global
-// `inventario` y leyendo los inputs por su id, aqui se resuelve con estado
-// reactivo, `computed` y `v-model`:
-//  - renderInventario() -> los computed `stats` y `grupos`
-//  - invFiltrar()       -> computed `inventarioFiltrado`
-//  - poblarFiltroRef()  -> computed `refsOrdenadas`
-//  - toggleInvSeccion() -> `colapsadas` en memoria (el original lo persistia en el navegador)
+// Los totales, filtros y secciones se calculan a partir del estado reactivo,
+// y el formulario usa v-model en lugar de leer los campos por su id.
 import { computed, ref } from 'vue'
 import BaseModal from '@/components/ui/BaseModal.vue'
 import { actualizar, crear, eliminar } from '@/services/firestore'
@@ -30,22 +21,20 @@ import {
 
 const datos = useDatosStore()
 
-// inventario ya viene normalizado desde el store (normalizarInventario).
+// El inventario ya viene normalizado del store.
 const inventario = computed(() => datos.inventario)
 
 // ---------------------------------------------------------------
-// Helpers de clasificacion (index.html 3731-3751 y 3967-3980)
+// Clasificación de los equipos
 // ---------------------------------------------------------------
 
-// invSituacion (3740)
+// Situación del equipo frente a una asignación.
 function invSituacion(e) {
   if (invEsComun(e)) return 'Uso común'
   return invEstaAsignado(e) ? 'Asignado' : 'Disponible'
 }
 
-// invEstadoGarantia (3745). El original definia esta funcion y el CSS
-// `.inv-garantia-*`, pero no la usaba en ninguna pantalla; aqui se muestra el
-// badge junto al Estado cuando el documento trae `garantia`.
+// La garantía se muestra junto al estado cuando el registro la trae.
 function invEstadoGarantia(fechaGarantia) {
   if (!fechaGarantia) return { texto: '', clase: '' }
   const hoy = new Date()
@@ -55,8 +44,7 @@ function invEstadoGarantia(fechaGarantia) {
   return { texto: 'Garantía vencida', clase: 'inv-garantia-vencida' }
 }
 
-// Texto de una asignacion tal como lo armaba el renderInventario (3871-3876).
-// Los nombres "Sin asignacion" de los datos viejos no se muestran como persona.
+// Los nombres "Sin asignación" de equipos antiguos no se muestran como persona.
 function textoAsignacion(a) {
   const partes = []
   if (a.nombre && !esSinAsignar(a.nombre)) partes.push('👤 ' + a.nombre)
@@ -64,12 +52,12 @@ function textoAsignacion(a) {
   return partes.join(' · ') || '—'
 }
 
-// Asignaciones que vale la pena mostrar en la tabla: nombre real o ubicacion.
+// Asignaciones que vale la pena mostrar en la tabla: nombre real o ubicación.
 function asignacionesVisibles(e) {
   return invAsignaciones(e).filter((a) => (a.nombre && !esSinAsignar(a.nombre)) || a.ubicacion)
 }
 
-// Resumen de un equipo comun: cuantos registros y cuantas unidades abarca.
+// Resumen de un equipo común: cuántos registros y cuántas unidades abarca.
 function resumenComun(e) {
   const registros = asignacionesVisibles(e).length
   const unidades = invUnidades(e)
@@ -78,12 +66,12 @@ function resumenComun(e) {
   }`
 }
 
-// Ubicacion de respaldo para equipos comunes sin filas visibles.
+// Ubicación de respaldo para equipos comunes sin filas visibles.
 function ubicacionComun(e) {
   return invAsignaciones(e).find((a) => a.ubicacion)?.ubicacion || e.ubicacion || ''
 }
 
-// invRefs (3753): una entrada por referencia distinta.
+// Una entrada por cada referencia distinta.
 const refsInventario = computed(() => {
   const map = {}
   inventario.value.forEach((e) => {
@@ -93,13 +81,13 @@ const refsInventario = computed(() => {
   return Object.values(map)
 })
 
-// poblarFiltroRef (3762): opciones del select de referencias, ordenadas.
+// Referencias ordenadas para el filtro.
 const refsOrdenadas = computed(() =>
   [...refsInventario.value].sort((a, b) => (a.referencia || '').localeCompare(b.referencia || '')),
 )
 
 // ---------------------------------------------------------------
-// Filtros (invFiltrar, 3771)
+// Filtros
 // ---------------------------------------------------------------
 const filtroBusqueda = ref('')
 const filtroRef = ref('')
@@ -139,7 +127,7 @@ const inventarioFiltrado = computed(() => {
 })
 
 // ---------------------------------------------------------------
-// Estadisticas (renderInventario, 3796-3813)
+// Totales del inventario
 // ---------------------------------------------------------------
 const stats = computed(() => {
   const filtrados = inventarioFiltrado.value
@@ -167,8 +155,7 @@ const stats = computed(() => {
 })
 
 // ---------------------------------------------------------------
-// Agrupacion en secciones (renderInventario, 3819-3895)
-// Se agrupa primero por forma de control (asignable / comun) y luego por tipo.
+// Secciones: primero se separa por forma de control y luego por tipo.
 // ---------------------------------------------------------------
 const grupos = computed(() => {
   const agrupados = { asignable: {}, comun: {} }
@@ -221,9 +208,7 @@ const grupos = computed(() => {
 })
 
 // ---------------------------------------------------------------
-// Secciones colapsables (toggleInvSeccion, 3957)
-// El original persistia el estado por seccion con la clave "invCol_<key>"; por la
-// regla de migracion (sin almacenamiento local) se conserva solo en memoria.
+// Secciones plegables. El estado se conserva solo mientras la pantalla está abierta.
 // ---------------------------------------------------------------
 const colapsadas = ref({})
 function estaColapsada(clave) {
@@ -234,23 +219,22 @@ function toggleInvSeccion(clave) {
 }
 
 // ---------------------------------------------------------------
-// Estado del modal de alta/edicion (abrirModalInv: 4017)
+// Modal de alta y edición
 // ---------------------------------------------------------------
 const modalInv = ref(false)
 const form = ref({})
 
 // ---------------------------------------------------------------
-// Tipos de equipo (INV_TIPOS: 3913-3927). Viven en @/utils/inventario junto con
-// invTipoIcono, para no repetir la tabla de iconos en cada vista.
+// Tipos de equipo e iconos, compartidos con otras vistas desde @/utils/inventario.
 // ---------------------------------------------------------------
 
-// invActualizarBtnTipo (3934) -> texto del boton que abre el modal de tipo.
+// Texto del botón que abre el selector de tipos.
 const tipoTexto = computed(() => {
   const t = INV_TIPOS.find((x) => x.valor === form.value.tipo)
   return t ? t.icono + ' ' + t.etiqueta : 'Tipo de equipo'
 })
 
-// abrirTipoModal (3941) / seleccionarTipo (3951)
+// Selección del tipo de equipo.
 const modalTipo = ref(false)
 function abrirTipoModal() {
   modalTipo.value = true
@@ -261,10 +245,10 @@ function seleccionarTipo(valor) {
 }
 
 // ---------------------------------------------------------------
-// Modal de alta/edicion (abrirModalInv: 4017, abrirModalInvTipo: 4050)
+// Formulario del modal
 // ---------------------------------------------------------------
 
-// invRenderAsignaciones (3998): si la lista viene vacia se deja una fila en blanco.
+// Si no hay asignaciones, se deja una fila en blanco para empezar.
 function filasAsignacion(lista) {
   const items = lista && lista.length ? lista : [{}]
   return items.map((a) => ({ nombre: a.nombre || '', ubicacion: a.ubicacion || '' }))
@@ -291,7 +275,7 @@ function abrirModalInv(e, refKey) {
       asignaciones: filasAsignacion(invAsignaciones(e)),
     }
   } else {
-    // Equivale al formInv.reset() + valores por defecto del original (4036-4042).
+    // Valores por defecto al dar de alta un equipo.
     form.value = {
       id: null,
       referencia: refKey || '',
@@ -314,23 +298,23 @@ function abrirModalInv(e, refKey) {
   modalInv.value = true
 }
 
-// editarInv (4048)
+// Editar un equipo.
 function editarInv(e) {
   abrirModalInv(e)
 }
 
-// abrirModalInvTipo (4050): abre el modal ya con el tipo de la seccion.
+// Abre el modal con el tipo de la sección ya elegido.
 function abrirModalInvTipo(tipo) {
   abrirModalInv()
   form.value.tipo = tipo || ''
 }
 
-// cerrarModalInv (4121)
+// Cerrar el modal.
 function cerrarModalInv() {
   modalInv.value = false
 }
 
-// invAgregarAsignacion (3982) / borrado de una fila (this.closest('div').remove())
+// Agregar y quitar filas de asignación.
 function invAgregarAsignacion() {
   form.value.asignaciones.push({ nombre: '', ubicacion: '' })
 }
@@ -338,14 +322,14 @@ function quitarAsignacion(i) {
   form.value.asignaciones.splice(i, 1)
 }
 
-// invLeerAsignaciones (4006)
+// Asignaciones con datos completos.
 function invLeerAsignaciones() {
   return form.value.asignaciones
     .map((f) => ({ nombre: (f.nombre || '').trim(), ubicacion: (f.ubicacion || '').trim() }))
     .filter((f) => f.nombre || f.ubicacion)
 }
 
-// seleccionarRefExistente (3901): el original pedia el numero por prompt().
+// Elige una referencia que ya existe en el inventario.
 function seleccionarRefExistente() {
   const refs = [...refsInventario.value]
     .filter((r) => r.referencia)
@@ -366,7 +350,7 @@ function seleccionarRefExistente() {
 }
 
 // ---------------------------------------------------------------
-// Guardar (guardarInv, 4056)
+// Guardar
 // ---------------------------------------------------------------
 async function guardarInv() {
   const f = form.value
@@ -403,7 +387,7 @@ async function guardarInv() {
   modalInv.value = false
 }
 
-// eliminarInv (4110)
+// Borra un modelo del inventario.
 async function eliminarInv(e) {
   if (!confirm('Eliminar este modelo del inventario?')) return
   await eliminar('inventario', e.id)
@@ -411,7 +395,7 @@ async function eliminarInv(e) {
 }
 
 // ---------------------------------------------------------------
-// exportarReporteInv (4125): el original armaba un .txt y lo descargaba.
+// Descarga el reporte en un archivo de texto.
 // ---------------------------------------------------------------
 function exportarReporteInv() {
   const refs = [...refsInventario.value].sort((a, b) => a.referencia.localeCompare(b.referencia))
@@ -468,7 +452,7 @@ function exportarReporteInv() {
     ' unidades totales, $' +
     granTotalValor.toLocaleString('es-CO') +
     '\n'
-  // document.* permitido solo aqui: el link temporal de descarga del original.
+  // Crea el enlace temporal para descargar el archivo.
   const blob = new Blob([texto], { type: 'text/plain;charset=utf-8' })
   const a = document.createElement('a')
   a.href = URL.createObjectURL(blob)
@@ -480,7 +464,7 @@ function exportarReporteInv() {
 
 <template>
   <div>
-    <!-- ============ CABECERA (index.html 765-771) ============ -->
+    <!-- Encabezado -->
     <div class="inv-header">
       <div>
         <h2>📋 Inventario Equipos de Oficina</h2>
@@ -489,7 +473,7 @@ function exportarReporteInv() {
       <button class="btn btn-primary" @click="abrirModalInv()">+ Agregar Equipo</button>
     </div>
 
-    <!-- ============ ESTADISTICAS (renderInventario 3806-3813) ============ -->
+    <!-- Totales -->
     <div class="inv-stats">
       <div class="inv-stat inv-stat-total">
         <div class="inv-stat-icon">📦</div>
@@ -523,7 +507,7 @@ function exportarReporteInv() {
       </div>
     </div>
 
-    <!-- ============ FILTROS (index.html 773-787 + invFiltrar 3771) ============ -->
+    <!-- Filtros -->
     <div class="inv-filtros">
       <span class="filtros-label">🔍 Buscar:</span>
       <input
@@ -554,7 +538,7 @@ function exportarReporteInv() {
       </button>
     </div>
 
-    <!-- ============ ESTADO VACIO (renderInventario 3814-3817) ============ -->
+    <!-- Sin resultados -->
     <div
       v-if="!inventarioFiltrado.length"
       class="empty"
@@ -581,7 +565,7 @@ function exportarReporteInv() {
       </button>
     </div>
 
-    <!-- ============ LISTADO AGRUPADO (renderInventario 3819-3898) ============ -->
+    <!-- Listado agrupado -->
     <template v-for="grupo in grupos" :key="grupo.control">
       <div :style="grupo.bannerStyle">
         <strong :style="{ color: grupo.colorTitulo }">
@@ -673,7 +657,7 @@ function exportarReporteInv() {
                     </span>
                   </td>
                   <td style="max-width: 220px">
-                    <!-- Situación / responsable (3868-3879) -->
+                    <!-- Situación y responsable -->
                     <template v-if="!grupo.esAsignable">
                       <span style="color: #166534; font-size: 0.7rem">🏢 {{ invSituacion(e) }}</span>
                       <template v-if="asignacionesVisibles(e).length">
@@ -742,7 +726,7 @@ function exportarReporteInv() {
       </div>
     </template>
 
-    <!-- ============ MODAL AGREGAR / EDITAR (modalInv, index.html 791-847) ============ -->
+    <!-- Modal para agregar o editar -->
     <BaseModal :abierto="modalInv" ancho="700px" @cerrar="cerrarModalInv()">
       <h2 style="font-size: 1.1rem; margin-bottom: 1rem; color: #0f3460">
         {{ form.id ? 'Editar Modelo' : 'Agregar Equipo' }}
@@ -841,7 +825,7 @@ function exportarReporteInv() {
 
         <div class="full">
           <label>Asignaciones (nombre + ubicación)</label>
-          <!-- invRenderAsignaciones / invAgregarAsignacion / invLeerAsignaciones -->
+          <!-- Asignaciones del equipo -->
           <div style="display: flex; flex-direction: column; gap: 0.4rem; margin-top: 0.3rem">
             <div
               v-for="(a, i) in form.asignaciones"
@@ -881,7 +865,7 @@ function exportarReporteInv() {
       </form>
     </BaseModal>
 
-    <!-- ============ MODAL TIPO (modalTipo, index.html 849-857) ============ -->
+    <!-- Modal de tipos -->
     <BaseModal :abierto="modalTipo" @cerrar="modalTipo = false">
       <h2 style="font-size: 1.1rem; margin-bottom: 0.25rem; color: #0f3460">
         Selecciona el tipo de equipo

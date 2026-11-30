@@ -1,18 +1,7 @@
 <script setup>
-// Prestamo de carros.
-//
-// Traduccion del tab "Prestamo Carros" de index.html:
-//  - HTML del tab: lineas 670-691
-//  - Modales: modalPrestamo (951-971) y modalReserva (973-988)
-//  - JS: renderPrestamos (2355), autoEstadoPrestamo (2411),
-//    abrirModalPrestamo (2418), guardarPrestamo (2442), editarPrestamo (2477),
-//    eliminarPrestamo (2478), renderReservas (2493), abrirModalReserva (2528),
-//    guardarReserva (2546), editarReserva (2589), eliminarReserva (2590) y
-//    confirmarReserva (2600).
-//  - Segun renderTodo (1625), este tab solo pinta renderPrestamos y
-//    renderReservas. La firma (initFirma/limpiarFirma/cargarFirma, 2635-2671)
-//    corresponde a Prestamo de Equipos, no a este tab, por eso aqui no se usa
-//    <FirmaCanvas>.
+// Control de préstamos y reservas de carros.
+// La hora de entrada marca el préstamo como Devuelto; el filtro por vehículo
+// también se aplica en estas tablas.
 import { computed, ref } from 'vue'
 import BaseModal from '@/components/ui/BaseModal.vue'
 import { actualizar, crear, eliminar } from '@/services/firestore'
@@ -26,19 +15,17 @@ const auth = useAuthStore()
 const datos = useDatosStore()
 const filtro = useFiltroStore()
 
-// El original mostraba lo ultimo creado primero: [...arr].reverse()
-// (renderPrestamos linea 2360 y renderReservas linea 2498). El filtro global
-// por vehiculo tambien aplica aqui, como hacia renderTodo() en index.html.
+// Lo último registrado se muestra primero. El filtro global por vehículo
+// también se aplica aquí.
 const prestamos = computed(() => [...filtro.filtrar(datos.prestamos)].reverse())
 const reservas = computed(() => [...filtro.filtrar(datos.reservas)].reverse())
 
-// "En Uso Actualmente": solo los que siguen con estado 'En uso' (linea 2389).
-// El original no los invertia, los recorria en su orden natural.
+// Los préstamos activos se listan tal como se registraron.
 const prestamosActivos = computed(() =>
   filtro.filtrar(datos.prestamos).filter((p) => p.estado === 'En uso'),
 )
 
-// Select de placas (llenarSelectVehiculos, linea 4159).
+// Placas disponibles para el selector.
 const opcionesVehiculos = computed(() =>
   datos.vehiculos.map((v) => ({
     placa: v.placa,
@@ -46,12 +33,12 @@ const opcionesVehiculos = computed(() =>
   })),
 )
 
-// renderPrestamos (2362 y 2395): si la placa existe en vehiculos se usa esa.
+// Si la placa está en el catálogo, se muestra esa.
 function placaDe(p) {
   return datos.vehiculos.find((v) => v.placa === p.vehiculo)?.placa || p.vehiculo
 }
 
-// renderPrestamos (2364-2372): el estado se calcula al momento de pintar.
+// El estado se calcula al mostrar la tabla.
 function estadoPrestamo(p) {
   if (p.estado === 'Devuelto') return { clase: 'badge-green', texto: 'Devuelto' }
   const salida = new Date(p.fechaSalida + 'T' + (p.horaSalida || '00:00'))
@@ -60,7 +47,7 @@ function estadoPrestamo(p) {
   return { clase: 'badge-yellow', texto: 'En uso' }
 }
 
-// renderPrestamos (2397-2404): tiempo transcurrido desde la salida.
+// Tiempo que lleva desde la salida.
 function tiempoTranscurrido(p) {
   const salida = new Date(p.fechaSalida + 'T' + (p.horaSalida || '00:00'))
   const ms = new Date() - salida
@@ -69,16 +56,14 @@ function tiempoTranscurrido(p) {
   return `${horas}h ${mins}m`
 }
 
-// ---------------------------------------------------------------
 // Modales
-// ---------------------------------------------------------------
 const modalPrestamo = ref(false)
 const modalReserva = ref(false)
 
 const formPrestamo = ref({})
 const formReserva = ref({})
 
-// Borradores: si Lina recarga a mitad del formulario no pierde lo escrito.
+// Si Lina recarga a mitad del formulario, no pierde lo escrito.
 const borradorPrestamo = useBorrador({
   clave: 'admin:prestamo-carro',
   fuente: formPrestamo,
@@ -99,10 +84,10 @@ const borradorReserva = useBorrador({
 })
 const restauradoReserva = borradorReserva.restaurado
 
-// autoEstadoPrestamo (2411-2417): con hora de entrada queda 'Devuelto'.
+// Con hora de entrada, el préstamo queda como Devuelto.
 const estadoFormPrestamo = computed(() => (formPrestamo.value.horaEntrada ? 'Devuelto' : 'En uso'))
 
-// abrirModalPrestamo (2418): item = prestamo a editar, sin item = nuevo.
+// Con item se edita; sin item se abre uno nuevo.
 function abrirModalPrestamo(item) {
   formPrestamo.value = item
     ? {
@@ -130,7 +115,7 @@ function abrirModalPrestamo(item) {
   if (!item) borradorPrestamo.reiniciar()
 }
 
-// abrirModalReserva (2528): item = reserva a editar, sin item = nueva.
+// Con item se edita; sin item se crea una reserva nueva.
 function abrirModalReserva(item) {
   formReserva.value = item
     ? {
@@ -151,9 +136,7 @@ function abrirModalReserva(item) {
   if (!item) borradorReserva.reiniciar()
 }
 
-// ---------------------------------------------------------------
 // Guardar
-// ---------------------------------------------------------------
 async function guardarPrestamo() {
   const f = formPrestamo.value
   const obj = {
@@ -175,8 +158,8 @@ async function guardarPrestamo() {
 
 async function guardarReserva() {
   const f = formReserva.value
-  // guardarReserva (2552-2559): el vehiculo no se puede reservar dos veces el
-  // mismo dia (se excluye la propia reserva cuando se esta editando).
+  // Un vehículo no se puede reservar dos veces el mismo día; al editar se
+  // excluye la propia reserva.
   const conflicto = datos.reservas.some(
     (r) => r.id !== f.id && r.vehiculo === f.vehiculo && r.fecha === f.fecha,
   )
@@ -189,7 +172,7 @@ async function guardarReserva() {
     vehiculo: f.vehiculo,
     fecha: f.fecha,
     hora: f.hora,
-    // El original volvia a dejar 'Pendiente' tambien al editar (2565).
+    // Al editar, la reserva también vuelve a quedar pendiente.
     estado: 'Pendiente',
   }
   if (f.id) await actualizar('reservas', f.id, obj)
@@ -199,9 +182,7 @@ async function guardarReserva() {
   borradorReserva.limpiar()
 }
 
-// ---------------------------------------------------------------
-// Confirmar reserva (solo admin): genera el prestamo automatico (2600).
-// ---------------------------------------------------------------
+// Confirmar reserva (solo admin): genera el préstamo automático.
 async function confirmarReserva(r) {
   if (!auth.esAdmin) return
   await actualizar('reservas', r.id, { estado: 'Solicitado' })
@@ -218,9 +199,7 @@ async function confirmarReserva(r) {
   await datos.recargarVarias(['reservas', 'prestamos'])
 }
 
-// ---------------------------------------------------------------
 // Eliminar (solo admin)
-// ---------------------------------------------------------------
 async function eliminarPrestamo(p) {
   if (!auth.esAdmin) return
   if (!confirm('Eliminar prestamo?')) return
@@ -229,8 +208,7 @@ async function eliminarPrestamo(p) {
 }
 
 async function eliminarReserva(r) {
-  // El original solo ocultaba el boton a los no admin (2505); se conserva la
-  // comprobacion para que la accion siga siendo exclusiva del admin.
+  // La comprobación mantiene esta acción solo para el admin.
   if (!auth.esAdmin) return
   if (!confirm('Eliminar reserva?')) return
   await eliminar('reservas', r.id)
@@ -240,7 +218,7 @@ async function eliminarReserva(r) {
 
 <template>
   <div>
-    <!-- ============ EN USO ACTUALMENTE (lineas 670-674) ============ -->
+    <!-- Préstamos en uso -->
     <div class="card">
       <h2>En Uso Actualmente</h2>
       <div v-if="!prestamosActivos.length" class="empty">No hay vehiculos en uso</div>
@@ -268,7 +246,7 @@ async function eliminarReserva(r) {
       </div>
     </div>
 
-    <!-- ============ RESERVAS (lineas 675-681) ============ -->
+    <!-- Reservas -->
     <div class="card">
       <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:1rem">
         <h2 style="margin:0">Reservas</h2>
@@ -319,7 +297,7 @@ async function eliminarReserva(r) {
       </div>
     </div>
 
-    <!-- ============ CONTROL DE PRESTAMO DE CARROS (lineas 682-688) ============ -->
+    <!-- Control de préstamos de carros -->
     <div class="card">
       <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:1rem">
         <h2 style="margin:0">Control de Prestamo de Carros</h2>
@@ -367,7 +345,7 @@ async function eliminarReserva(r) {
       </div>
     </div>
 
-    <!-- ============ MODAL PRESTAMO (951-971) ============ -->
+    <!-- Modal de préstamo -->
     <BaseModal :abierto="modalPrestamo" @cerrar="modalPrestamo = false">
       <h2>{{ formPrestamo.id ? 'Editar Prestamo' : 'Registrar Prestamo' }}</h2>
       <p v-if="restauradoPrestamo" class="borrador-aviso">
@@ -409,7 +387,7 @@ async function eliminarReserva(r) {
       </form>
     </BaseModal>
 
-    <!-- ============ MODAL RESERVA (973-988) ============ -->
+    <!-- Modal de reserva -->
     <BaseModal :abierto="modalReserva" @cerrar="modalReserva = false">
       <h2>{{ formReserva.id ? 'Editar Reserva' : 'Registrar Reserva' }}</h2>
       <p v-if="restauradoReserva" class="borrador-aviso">
@@ -440,6 +418,5 @@ async function eliminarReserva(r) {
 </template>
 
 <style scoped>
-/* Las tarjetas, tablas, badges y botones de esta pantalla ya viven en base.css;
-   aqui no hace falta CSS propio. */
+/* Tarjetas, tablas y botones vienen de base.css; aquí no hace falta más CSS. */
 </style>

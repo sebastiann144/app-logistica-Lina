@@ -1,14 +1,7 @@
 <script setup>
-// Home.
-//
-// Traduccion del tab "Home" de index.html (lineas 527-551) y de renderHome()
-// (linea 3496). Es el "Panel de monitoreo operativo": reservas pendientes
-// (confirmables por admin) y alertas operativas agrupadas por categoria.
-//
-// Nota: renderStats() (3349) y renderAlertas() (3370) escriben en los elementos
-// del tab Vehiculos (#statVehiculos, #alertListVehiculos), no en Home; se
-// portaron en VehiculosView.vue. El filtro global por vehiculo sí se aplica
-// aqui (es el mismo estado que usan Vehiculos y Prestamo Carros).
+// Panel de monitoreo: reservas pendientes y alertas operativas.
+// El admin confirma las reservas; las alertas se agrupan por categoría.
+// El filtro global por vehículo también se aplica aquí.
 import { computed } from 'vue'
 import { actualizar, crear } from '@/services/firestore'
 import { useAuthStore } from '@/stores/auth'
@@ -20,13 +13,12 @@ const auth = useAuthStore()
 const datos = useDatosStore()
 const filtro = useFiltroStore()
 
-// renderHome() (linea 3498): reservas pendientes = estado !== 'Solicitado'.
+// Reservas que aún faltan por confirmar.
 const reservasPendientes = computed(() =>
   filtro.filtrar(datos.reservas).filter((r) => r.estado !== 'Solicitado'),
 )
 
-// Resumen del modelo nuevo de checklists por ruta (checklistRutas).
-// Los registros viejos de checklistDespachoRutas ya no cuentan aqui.
+// Cuenta las hojas de ruta actuales; los registros antiguos quedan fuera.
 const resumenDespacho = computed(() => {
   const rutas = datos.checklistRutas || []
   const mesActual = hoy().slice(0, 7)
@@ -36,9 +28,8 @@ const resumenDespacho = computed(() => {
   return { total: rutas.length, delMes, ultima }
 })
 
-// renderHome() (lineas 3520-3669) + addAlerta() (linea 3525).
-// Agrupa las alertas por categoria. El color de la tarjeta lo fija la PRIMERA
-// alerta que entra al grupo, por eso se conserva el orden de evaluacion original.
+// Agrupa las alertas por categoría. El color lo define la primera que entra,
+// por eso importa el orden en que se revisan.
 const categoriasAlertas = computed(() => {
   const hoyDate = new Date()
   const categorias = []
@@ -52,7 +43,7 @@ const categoriasAlertas = computed(() => {
     grupo.items.push({ msg, tipo })
   }
 
-  // Mantenimientos (lineas 3534-3549)
+  // Mantenimientos
   filtro.filtrar(datos.mantenimientos).forEach((m) => {
     if (m.proxFecha && new Date(m.proxFecha) <= hoyDate) {
       addAlerta(
@@ -90,7 +81,7 @@ const categoriasAlertas = computed(() => {
     }
   })
 
-  // Revision gas (lineas 3551-3560)
+  // Revisión de gas
   filtro.filtrar(datos.revisionGas).forEach((r) => {
     if (new Date(r.vence) <= hoyDate) {
       addAlerta('Revisión Gas', '⛽', '#dc2626', `${r.vehiculo} vencida el ${r.vence}`, 'danger')
@@ -108,7 +99,7 @@ const categoriasAlertas = computed(() => {
     }
   })
 
-  // Liquidos / revision aceite (lineas 3562-3571)
+  // Líquidos y revisión de aceite
   filtro.filtrar(datos.liquidos).forEach((l) => {
     const bajos = ['aceite', 'refrigerante', 'frenos', 'direccion', 'limpia']
       .filter((f) => l[f] && l[f] !== 'OK')
@@ -120,7 +111,7 @@ const categoriasAlertas = computed(() => {
     }
   })
 
-  // Prestamos de carros (lineas 3573-3581)
+  // Préstamos de carros
   filtro
     .filtrar(datos.prestamos)
     .filter((p) => p.estado === 'En uso')
@@ -146,7 +137,7 @@ const categoriasAlertas = computed(() => {
       }
     })
 
-  // Pico y placa (lineas 3583-3592)
+  // Pico y placa
   filtro.filtrar(datos.permisos).forEach((p) => {
     if (new Date(p.fin) <= hoyDate) {
       addAlerta(
@@ -170,7 +161,7 @@ const categoriasAlertas = computed(() => {
     }
   })
 
-  // Prestamos de equipos (lineas 3594-3600)
+  // Préstamos de equipos
   datos.equipos.forEach((e) => {
     if (!e.fechaEntrada) {
       const dias = diffDias(e.fechaSalida, hoy())
@@ -193,7 +184,7 @@ const categoriasAlertas = computed(() => {
     }
   })
 
-  // SOAT (lineas 3602-3613)
+  // SOAT
   filtro.filtrar(datos.soat).forEach((s) => {
     const vence = new Date(s.vence)
     const ahoraDate = new Date()
@@ -213,7 +204,7 @@ const categoriasAlertas = computed(() => {
     }
   })
 
-  // Kilometraje (lineas 3615-3637): solo el ultimo registro por vehiculo.
+  // Kilometraje: solo cuenta el último registro de cada vehículo.
   filtro.filtrar(datos.kilometraje).forEach((k) => {
     const v = datos.vehiculos.find((x) => x.placa === k.vehiculo)
     if (!v) return
@@ -241,7 +232,7 @@ const categoriasAlertas = computed(() => {
         'warning',
       )
     }
-    // Alerta de vencimiento personalizado (lineas 3628-3636)
+    // Vencimiento personalizado
     if (k.alertaKm) {
       const diffV = k.alertaKm - k.km
       if (diffV <= 0) {
@@ -264,7 +255,7 @@ const categoriasAlertas = computed(() => {
     }
   })
 
-  // Checklist por ruta: hojas abiertas que ya pasaron su fecha de vencimiento.
+  // Hojas de ruta que siguen abiertas después de su fecha de vencimiento.
   filtro.filtrar(datos.checklistRutas).forEach((r) => {
     if (r.estado !== 'Cerrada' && r.fecha && r.fecha < hoy()) {
       const conjunto = (r.paradas || []).map((p) => p.conjunto).filter(Boolean).join(' → ')
@@ -278,7 +269,7 @@ const categoriasAlertas = computed(() => {
     }
   })
 
-  // Counts que el original calculaba al dibujar cada tarjeta (lineas 3646-3647).
+  // Total de críticas y próximas a vencer por categoría.
   return categorias.map((g) => ({
     ...g,
     danger: g.items.filter((i) => i.tipo === 'danger').length,
@@ -286,8 +277,7 @@ const categoriasAlertas = computed(() => {
   }))
 })
 
-// confirmarReservaHome() (linea 3672): marca la reserva como "Solicitado" y
-// genera el prestamo automatico. Solo admin.
+// El admin confirma la reserva y se genera el préstamo automático.
 async function confirmarReserva(r) {
   if (!auth.esAdmin) return
   if (!confirm('Confirmar esta reserva?')) return
@@ -308,7 +298,7 @@ async function confirmarReserva(r) {
 
 <template>
   <div>
-    <!-- Encabezado (index.html lineas 528-531) -->
+    <!-- Encabezado -->
     <div
       style="
         display: flex;
@@ -325,7 +315,7 @@ async function confirmarReserva(r) {
       <p style="margin: 0; font-size: 0.8rem; color: #9ca3af">Panel de monitoreo operativo</p>
     </div>
 
-    <!-- Reservas pendientes (index.html lineas 533-542; renderHome 3498-3518) -->
+    <!-- Reservas pendientes -->
     <div
       v-if="reservasPendientes.length"
       class="card"
@@ -372,7 +362,7 @@ async function confirmarReserva(r) {
       </div>
     </div>
 
-    <!-- Checklist de Despacho (coleccion real: checklistDespachoRutas) -->
+    <!-- Checklist de Despacho -->
     <div class="card" style="border-left: 4px solid #0f3460">
       <div
         style="
@@ -415,7 +405,7 @@ async function confirmarReserva(r) {
       </div>
     </div>
 
-    <!-- Alertas operativas (index.html lineas 544-550; renderHome 3520-3669) -->
+    <!-- Alertas operativas -->
     <div class="card" style="border: none; box-shadow: none; padding: 0">
       <div
         style="display: flex; align-items: center; gap: 0.5rem; margin-bottom: 0.75rem; padding: 0 0.25rem"

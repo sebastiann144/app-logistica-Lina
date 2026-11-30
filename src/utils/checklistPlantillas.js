@@ -1,12 +1,7 @@
-// Definiciones de los tres checklists de operacion.
-//
-// No hay codigos de equipos: eso queda fuera de este modulo. Aqui solo se define
-// el inventario de referencia de cada planilla y que elementos son "fijos"
-// (los numeros rojos de la hoja fisica: siempre van en esa canasta y casi no se
-// mueven). La trazabilidad se hace por referencia, no por codigo.
-//
-// Los consumibles siguen marcados: si la diferencia entre Enviado y Devuelto se
-// debe a consumo, se permite con observacion.
+// Inventario y reglas de los tres checklists de operación.
+// Los elementos se identifican por su referencia, no por códigos.
+// Los fijos son los números rojos de la hoja: siempre van en esa canasta.
+// Si un consumible vuelve con menos unidades, se anota la novedad.
 
 function item(id, referencia, grupo, opciones = {}) {
   return {
@@ -113,9 +108,8 @@ const PALETAS = Array.from({ length: 9 }, (_, i) => {
 const PALETAS_IDS = PALETAS.map((p) => p.id)
 const DEFINICION_COMPLETA = [...DEFINICION, ...PALETAS]
 
-// "Números rojos": elementos que siempre van en esa canasta.
-// Se marcan por checklist porque el mismo elemento puede ser fijo en una
-// planilla y variable en otra.
+// Elementos que siempre van en esa canasta (los números rojos de la hoja).
+// Un mismo elemento puede ser fijo en una planilla y variable en otra.
 const FIJOS = {
   sonido: new Set([
     'regleta-sonido',
@@ -354,7 +348,7 @@ export const ETIQUETAS_TIPO = {
   grabacion: 'Grabación',
 }
 
-// Inventario de referencia, sin ningun codigo asociado.
+// Devuelve una copia del inventario de referencia.
 export function catalogoBase() {
   return DEFINICION_COMPLETA.map((def) => ({ ...def }))
 }
@@ -363,7 +357,7 @@ export function indiceCatalogo(catalogo) {
   return Object.fromEntries(catalogo.map((item) => [item.id, item]))
 }
 
-// Items de una plantilla, en el orden de la hoja fisica.
+// Elementos de una hoja, en el orden de la planilla física.
 export function itemsDePlantilla(tipo, catalogo = catalogoBase()) {
   const porId = indiceCatalogo(catalogo)
   const plantilla = PLANTILLAS[tipo] || PLANTILLAS.sonido
@@ -375,7 +369,7 @@ export function itemsDePlantilla(tipo, catalogo = catalogoBase()) {
   )
 }
 
-// Fila de trabajo de la preparacion o de una parada.
+// Crea una fila para la preparación o para una parada.
 export function filaDesdeCatalogo(item, origen = 'empresa') {
   return {
     itemId: item.id,
@@ -409,8 +403,8 @@ export function nombreTipo(tipo) {
   return ETIQUETAS_TIPO[tipo] || tipo
 }
 
-// Una hoja se da por vencida 4 dias despues de su fecha: se asume que el carro
-// ya regreso a la empresa y la siguiente hoja debe salir en blanco.
+// La hoja vence a los 4 días: se da por hecho que el carro ya volvió
+// y que la siguiente debe salir en blanco.
 export function fechaVencimiento(fecha) {
   if (!fecha) return ''
   const inicio = new Date(`${fecha}T00:00:00`)

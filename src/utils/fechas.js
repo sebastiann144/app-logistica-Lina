@@ -1,9 +1,7 @@
-// Helpers de fechas usados por varias pantallas.
-// Son la traduccion literal de los del original (index.html lineas 1553-1557).
+// Funciones de fecha que se usan en varias pantallas.
 
-// new Date().toISOString() trabaja en UTC: en Colombia (UTC-5) despues de las
-// 19:00 devuelve el dia siguiente. Se mantiene igual que el original a
-// proposito para no cambiar el comportamiento de los datos ya guardados.
+// Cuidado: toISOString() usa UTC y después de las 19:00 en Colombia da el día siguiente.
+// Se mantiene ese criterio para no cambiar lo que ya quedó guardado.
 export function hoy() {
   return new Date().toISOString().split('T')[0]
 }
@@ -16,7 +14,7 @@ export function diffDias(a, b) {
   return Math.round((new Date(b) - new Date(a)) / (1000 * 60 * 60 * 24))
 }
 
-// Formatea un valor de Firestore (Timestamp, Date o string) como dd/mm/aaaa.
+// Convierte la fecha a dd/mm/aaaa, venga de Firestore o de un texto.
 export function formatearFecha(valor) {
   if (!valor) return '-'
   if (typeof valor === 'string') return valor

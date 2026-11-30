@@ -1,5 +1,4 @@
-// Areas de la empresa. Estaban repetidas en MuroPublicoView y en
-// PrestamoEquiposView (lineas 1038-1048 del index.html original).
+// Áreas de la empresa disponibles en los formularios.
 export const AREAS = [
   'Administracion',
   'Asesorias',
@@ -10,7 +9,7 @@ export const AREAS = [
   'Otros',
 ]
 
-// El valor guardado va sin tilde (como en Firestore) y se muestra con tilde.
+// Se guarda sin tilde, pero se muestra con tilde.
 export const ETIQUETA_AREA = {
   Administracion: 'Administración',
   Asesorias: 'Asesorías',

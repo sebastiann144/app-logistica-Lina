@@ -1,11 +1,8 @@
-// Persistencia del modulo de checklists por ruta.
-//
-// No hay catalogo de codigos: cada elemento se identifica por su referencia.
-// Las rutas viven en `checklistRutas`; los movimientos van en una coleccion
-// plana aparte para consultar la historia de un equipo sin recorrer rutas.
-//
-// Firestore encola las escrituras cuando no hay red (persistencia local en
-// firebase/index.js), asi que el operario puede seguir trabajando en la hoja.
+// Guarda las hojas de checklist y sus movimientos.
+// Los elementos se identifican por su referencia, no por códigos.
+// Las rutas van en `checklistRutas` y los movimientos en otra colección,
+// para ver el historial de un equipo sin recorrer todas las rutas.
+// Si no hay red, Firestore encola los cambios y el operario puede seguir trabajando.
 import {
   collection,
   doc,
@@ -30,8 +27,8 @@ export async function listarRutas() {
   )
 }
 
-// Guarda la ruta completa. El id se genera aca para poder usarlo en los
-// movimientos antes de que Firestore asigne uno automatico.
+// Guarda la ruta completa. El id se genera acá para usarlo en los movimientos
+// antes de que Firestore asigne uno automático.
 export async function guardarRuta(ruta) {
   const datos = { ...ruta, actualizadoEn: serverTimestamp() }
   delete datos.id

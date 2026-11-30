@@ -1,6 +1,5 @@
 <script setup>
-// Barra del filtro global por vehiculo. Se muestra en App.vue cuando la ruta
-// tiene meta.filtroVehiculo y el usuario es admin.
+// Barra para elegir vehículo. Aparece en las rutas que la usan y solo para admin.
 import { useFiltroStore } from '@/stores/filtro'
 
 const filtro = useFiltroStore()

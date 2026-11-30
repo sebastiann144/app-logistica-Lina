@@ -9,25 +9,22 @@ import LoginAdminModal from '@/components/layout/LoginAdminModal.vue'
 import { useAuthStore } from '@/stores/auth'
 import { useDatosStore } from '@/stores/datos'
 
-// App.vue es el "shell" del index.html original (lineas 481-526): la barra
-// lateral, la navegacion movil, la cabecera, la barra de sesion y el contenedor
-// donde antes se mostraban/ocultaban los paneles.
+// Arma la estructura común de la app: menú lateral, navegación móvil,
+// cabecera, barra de sesión y el espacio donde se muestran las vistas.
 const auth = useAuthStore()
 const datos = useDatosStore()
 const route = useRoute()
 
-// Las vistas de Mant. Equipos y Equipos Asignados ocupan toda la pantalla y no
-// llevan cabecera (el original ocultaba .header y .auth-bar en esos tabs).
+// Mant. Equipos y Equipos Asignados ocupan toda la pantalla, sin cabecera ni barra de sesión.
 const sinShell = computed(() => !!route.meta.sinShell)
 
-// El filtro global por vehiculo solo aplica a las rutas que lo consumen y solo
-// para el admin (las demas cuentas no ven las tablas de vehiculos).
+// El filtro por vehículo aparece solo en las pantallas que lo usan y solo para admin.
 const mostrarFiltro = computed(
   () => !sinShell.value && !!route.meta.filtroVehiculo && auth.esAdmin,
 )
 
-// Mientras no se sabe si hay sesion no se piden datos: sin request.auth las
-// reglas de Firestore devuelven permission-denied y el muro quedaria vacio.
+// No pedimos datos hasta saber si hay sesión: sin ella Firestore niega el
+// acceso y el muro se quedaría vacío.
 const conectando = computed(() => !auth.listo)
 
 onMounted(async () => {
@@ -35,8 +32,7 @@ onMounted(async () => {
   if (!auth.errorSesion) await datos.cargarTodo()
 })
 
-// Si la sesion anonima fallo por red y luego se recupera sola, se cargan los
-// datos pendientes.
+// Si la sesión de visitante falló por red y vuelve sola, cargamos los datos que faltaban.
 watch(
   () => auth.usuario?.uid,
   async (uid) => {

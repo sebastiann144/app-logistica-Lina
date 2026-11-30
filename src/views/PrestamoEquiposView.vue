@@ -1,12 +1,7 @@
 <script setup>
-// Tab "Prestamo Equipos".
+// Préstamo de equipos: salidas, devoluciones y reservas en un mismo lugar.
 //
-// Es la traduccion del tab #tabEquipos de index.html (lineas 691-699, que solo
-// contiene la tabla de prestamos) y de su modal:
-//  - modalEquipo (lineas 1031-1071): prestamos de equipos.
-// Las reservas de equipos estaban solo en el Muro Publico (muroReservasEquiposList,
-// linea 736); ahora se muestran aqui con <ReservasEquiposPanel>, que tambien
-// permite reservar y confirmar sin cambiar de pestana.
+// Las reservas también se pueden crear y confirmar desde esta pantalla.
 import { computed, ref } from 'vue'
 import BaseModal from '@/components/ui/BaseModal.vue'
 import FirmaCanvas from '@/components/ui/FirmaCanvas.vue'
@@ -21,12 +16,11 @@ import { hoy } from '@/utils/fechas'
 const auth = useAuthStore()
 const datos = useDatosStore()
 
-// renderEquipos (linea 2721): el original mostraba lo ultimo creado primero con
-// [...equipos].reverse().
+// Lo más reciente se muestra primero.
 const equipos = computed(() => [...datos.equipos].reverse())
 
 // ---------------------------------------------------------------
-// Modal (reemplaza cerrarModal('modalEquipo'))
+// Modal del formulario
 // ---------------------------------------------------------------
 const modalEquipo = ref(false)
 const formEquipo = ref({})
@@ -42,7 +36,7 @@ const borradorEquipo = useBorrador({
 })
 const restauradoEquipo = borradorEquipo.restaurado
 
-// abrirModalEquipo (linea 3139) / editarEquipo (linea 3202)
+// Prepara el modal para registrar o editar un préstamo.
 function abrirModalEquipo(item) {
   formEquipo.value = item
     ? {
@@ -73,7 +67,7 @@ function abrirModalEquipo(item) {
   if (!item) borradorEquipo.reiniciar()
 }
 
-// guardarEquipo (linea 3164)
+// Guarda el préstamo y recarga la lista.
 async function guardarEquipo() {
   const f = formEquipo.value
   const obj = {
@@ -94,7 +88,7 @@ async function guardarEquipo() {
   borradorEquipo.limpiar()
 }
 
-// eliminarEquipo (linea 3203): solo admin.
+// Borra un préstamo; solo administradores.
 async function eliminarEquipo(item) {
   if (!auth.esAdmin) return
   if (!confirm('Eliminar prestamo de equipo?')) return
@@ -102,14 +96,14 @@ async function eliminarEquipo(item) {
   await datos.recargar('equipos')
 }
 
-// Ver firma guardada (linea 2725: window.open(...)).
+// Abre la firma guardada en otra pestaña.
 function verFirma(dataUrl) {
   window.open(dataUrl, '_blank', 'width=400,height=200')
 }
 </script>
 
 <template>
-  <!-- Reservas de equipos (antes solo estaban en el Muro Publico) -->
+  <!-- Reservas de equipos -->
   <ReservasEquiposPanel />
 
   <div class="card">
@@ -118,7 +112,7 @@ function verFirma(dataUrl) {
       <button class="btn btn-primary btn-sm" @click="abrirModalEquipo()">+ Registrar</button>
     </div>
 
-    <!-- renderEquipos (linea 2717) -->
+    <!-- Lista de préstamos -->
     <div v-if="!equipos.length" class="empty">No hay prestamos de equipos</div>
     <div v-else class="table-wrap">
       <table>

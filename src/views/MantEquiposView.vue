@@ -1,19 +1,8 @@
 <script setup>
-// Mantenimiento de Equipos.
+// Mantenimiento de equipos: inventario de audio, video y accesorios.
 //
-// Traduccion de la pagina suelta public/mant-equipos.html. En el original vivia
-// dentro de un <iframe> del tab "Mant. Equipos" de index.html (lineas 743-745,
-// cargada con ?embed=1) y por eso ocultaba su .header y su .auth-info. Aqui es
-// una ruta a pantalla completa (router meta.sinShell), asi que trae su propio
-// encabezado igual que la version suelta.
-//
-// El login de la pagina original (mostrarError 348, iniciarSesion 354 y
-// cerrarSesion 368) NO se migra: lo cubren useAuthStore y el shell. Del bloque
-// de auth solo se conserva quien puede editar.
-//
-// Tambien desaparecen guardarLocalStorage (439-442) y renderTodo (444-448): el
-// respaldo en localStorage se elimino a proposito y el render lo hace Vue de
-// forma reactiva. cerrarModal (615-617) lo reemplaza BaseModal.
+// Es una pantalla completa con su propio encabezado. La sesión decide quién entra;
+// aquí solo se comprueba quién puede editar.
 import { computed, onMounted, ref } from 'vue'
 import BaseModal from '@/components/ui/BaseModal.vue'
 import { actualizar, crear, eliminar, listar } from '@/services/firestore'
@@ -22,7 +11,7 @@ import { diffDias, hoy } from '@/utils/fechas'
 
 const auth = useAuthStore()
 
-// Original lineas 335-346: tipos de equipo con el color de su seccion.
+// Tipos de equipo y el color de cada sección.
 const TIPOS_EQUIPOS = [
   { key: 'Amplificador', label: 'Amplificadores', color: '#7c3aed' },
   { key: 'Canasta Sonido', label: 'Canasta Sonido', color: '#0891b2' },
@@ -36,7 +25,7 @@ const TIPOS_EQUIPOS = [
   { key: 'Proyeccion Dobles', label: 'Doble Pantalla', color: '#9333ea' },
 ]
 
-// Original lineas 280-292: opciones del <select> del modal, en el mismo orden.
+// Opciones del tipo en el modal, en el orden habitual.
 const TIPOS_FORM = [
   'Amplificador',
   'Pantalla Grande',
@@ -50,14 +39,13 @@ const TIPOS_FORM = [
   'Pendon',
 ]
 
-// Original lineas 330-331 y 373-401: el admin editaba y el visitante de
-// mantenimiento solo miraba. El shell ya decide quien entra (router meta
-// 'mant'); la condicion de permiso para editar se conserva asi.
+// El visitante solo consulta; pueden editar los editores de equipos y los
+// administradores.
 const puedeEditar = computed(
   () => auth.esVisitanteMant || auth.esEditorEquipos || auth.esAdmin,
 )
 
-// Texto de #authStatus del original (lineas 379-401).
+// Quién tiene la sesión abierta y con qué permisos.
 const estadoAcceso = computed(() => {
   const correo = auth.usuario?.email || ''
   if (auth.esAdmin) return 'Admin: ' + correo
@@ -66,9 +54,7 @@ const estadoAcceso = computed(() => {
   return 'Acceso denegado. Solo administradores.'
 })
 
-// Original linea 332: equipos[]. Se leen de la coleccion "mantEquipos"
-// (linea 410). No esta en useDatosStore porque index.html no la cargaba: solo
-// existia en esta pagina, asi que se pide aparte con listar().
+// Equipos de mantenimiento. Se piden aparte porque no están en el store general.
 const equipos = ref([])
 const cargando = ref(true)
 
@@ -85,7 +71,7 @@ async function cargar() {
 
 onMounted(cargar)
 
-// Original lineas 450-486: secciones por tipo con sus equipos.
+// Secciones por tipo de equipo.
 const secciones = computed(() =>
   TIPOS_EQUIPOS.map((tipo) => ({
     ...tipo,
@@ -93,7 +79,7 @@ const secciones = computed(() =>
   })),
 )
 
-// Original lineas 496-507: estadisticas.
+// Totales por estado.
 const stats = computed(() => ({
   total: equipos.value.length,
   bueno: equipos.value.filter((e) => e.estado === 'Bueno').length,
@@ -102,7 +88,7 @@ const stats = computed(() => ({
   baja: equipos.value.filter((e) => e.estado === 'Dada de baja').length,
 }))
 
-// Original lineas 509-541: alertas por estado y por vencimiento.
+// Alertas por mal estado, taller y vencimiento.
 const alertas = computed(() => {
   const lista = []
   const hoyDate = new Date()
@@ -130,13 +116,11 @@ const alertas = computed(() => {
   return lista
 })
 
-// Original lineas 455 y 534-537: el colapso de secciones y alertas se guardaba
-// en localStorage. En Vue queda como estado en memoria (localStorage esta
-// prohibido en las vistas).
+// Secciones plegadas, recordadas solo mientras la pantalla está abierta.
 const colapsadas = ref({})
 const alertasColapsadas = ref(false)
 
-// Original lineas 488-494 y 543-549.
+// Abrir y cerrar secciones.
 function toggleSeccion(key) {
   colapsadas.value[key] = !colapsadas.value[key]
 }
@@ -144,7 +128,7 @@ function toggleAlertas() {
   alertasColapsadas.value = !alertasColapsadas.value
 }
 
-// Original lineas 467-468: color del punto y clase del badge segun el estado.
+// Color del punto y de la etiqueta según el estado.
 function colorEstado(estado) {
   if (estado === 'Bueno') return '#059669'
   if (estado === 'Mal estado') return '#dc2626'
@@ -158,8 +142,7 @@ function claseEstado(estado) {
   return 'badge-gray'
 }
 
-// Original lineas 551-568: abrir el modal en modo agregar o editar. El segundo
-// parametro (tipo) solo se usa al agregar desde "+ Agregar" de una seccion.
+// El tipo llega ya puesto cuando se agrega un equipo desde una sección.
 const modalAbierto = ref(false)
 const form = ref({})
 
@@ -188,7 +171,7 @@ function abrirModal(item, tipo) {
   modalAbierto.value = true
 }
 
-// Original lineas 570-601: guardar (crear o actualizar).
+// Crear o actualizar un equipo.
 async function guardar() {
   const f = form.value
   const obj = {
@@ -205,7 +188,7 @@ async function guardar() {
   modalAbierto.value = false
 }
 
-// Original lineas 603-613: editar(i) solo abria el modal; eliminar confirmaba.
+// Borrar un equipo después de confirmar.
 async function eliminarEquipo(e) {
   if (!confirm('Eliminar equipo?')) return
   await eliminar('mantEquipos', e.id)
@@ -214,23 +197,22 @@ async function eliminarEquipo(e) {
 </script>
 
 <template>
-  <!-- Original lineas 229-232. -->
+  <!-- Encabezado -->
   <div class="header">
     <h1>Mantenimiento de Equipos</h1>
     <div><RouterLink to="/">← Volver al panel principal</RouterLink></div>
   </div>
 
-  <!-- Original lineas 234-237: barra de estado de sesion. El boton de cerrar
-       sesion no se migra (lo cubre el shell). -->
+  <!-- Estado de la sesión -->
   <div class="auth-info">
     <span>{{ estadoAcceso }}</span>
   </div>
 
   <div class="container">
-    <!-- Original linea 241. -->
+    <!-- Carga -->
     <div v-if="cargando" class="loading-bar show">Cargando datos...</div>
 
-    <!-- Original lineas 243-251: alertas colapsables. -->
+    <!-- Alertas (se pueden plegar) -->
     <div v-if="alertas.length" class="alert-bar show">
       <div class="alert-header" @click="toggleAlertas">
         <span class="alert-toggle" :class="{ collapsed: alertasColapsadas }">▼</span>
@@ -250,7 +232,7 @@ async function eliminarEquipo(e) {
       </div>
     </div>
 
-    <!-- Original lineas 253-259. -->
+    <!-- Totales -->
     <div class="stats">
       <div class="stat">
         <div class="num">{{ stats.total }}</div>
@@ -274,7 +256,7 @@ async function eliminarEquipo(e) {
       </div>
     </div>
 
-    <!-- Original lineas 450-486: secciones por tipo, colapsables. -->
+    <!-- Equipos agrupados por tipo -->
     <div>
       <div
         v-for="tipo in secciones"
@@ -329,7 +311,7 @@ async function eliminarEquipo(e) {
     </div>
   </div>
 
-  <!-- Original lineas 275-309: modal agregar/editar equipo. -->
+  <!-- Modal de alta y edición -->
   <BaseModal :abierto="modalAbierto" @cerrar="modalAbierto = false">
     <h2>{{ form.id ? 'Editar Equipo' : 'Agregar Equipo' }}</h2>
     <form @submit.prevent="guardar">
@@ -371,7 +353,7 @@ async function eliminarEquipo(e) {
 </template>
 
 <style scoped>
-/* .header a y .auth-info no existen en base.css. */
+/* Enlace y estado de sesión del encabezado. */
 .header a {
   color: #93c5fd;
   font-size: 0.8rem;
@@ -393,9 +375,7 @@ async function eliminarEquipo(e) {
   color: #0f3460;
 }
 
-/* .alert-bar esta en base.css con padding propio; la pagina original lo ponia
-   en .alert-header, asi que aqui se anula el de la barra. El resto (.alert-header,
-   .alert-toggle, .alert-content) no existe en base.css. */
+/* El espaciado va en el encabezado de la barra, no en la barra completa. */
 .alert-bar {
   padding: 0;
 }
@@ -435,8 +415,7 @@ async function eliminarEquipo(e) {
   padding-bottom: 1rem;
 }
 
-/* .stat esta en base.css, pero la pagina original agrega el borde superior de
-   color y las variantes por estado (aunque su HTML no las llegara a usar). */
+/* Borde de color según el estado de cada total. */
 .stat {
   background: #fff;
   border-radius: 12px;
@@ -498,7 +477,7 @@ async function eliminarEquipo(e) {
   font-weight: 500;
 }
 
-/* .item-dot no existe en base.css. */
+/* Punto de color del estado. */
 .item-dot {
   display: inline-block;
   width: 10px;

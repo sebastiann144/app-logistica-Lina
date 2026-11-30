@@ -1,12 +1,11 @@
 <script setup>
-// Checklist de Despacho - hoja fisica que acompaña la canasta.
+// Hoja que acompaña a cada canasta y guía al operario.
 //
-// Cada operario maneja un servicio diferente y es responsable de todo lo que
-// recibe, entrega y devuelve. La hoja sirve de guia entre operarios y
-// deja trazabilidad por referencia del elemento (sin codigos de equipos).
+// Cada operario responde por lo que recibe, entrega y devuelve. La hoja sirve
+// de guía entre ellos y deja constancia por referencia, sin códigos de equipos.
 //
-// La ruta Empresa -> conjunto -> conjunto -> Empresa se vence 4 dias despues de
-// su fecha: se asume que el carro ya regreso y la siguiente hoja sale en blanco.
+// Se vence a los 4 días: se da por hecho que el carro ya volvió y la siguiente
+// hoja sale en blanco.
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import FirmaCanvas from '@/components/ui/FirmaCanvas.vue'
 import ItemsChecklist from '@/components/checklist/ItemsChecklist.vue'
@@ -58,9 +57,7 @@ const enlaceDescarga = ref(null)
 
 const ruta = reactive(crearRutaVacia('sonido'))
 
-// ---------------------------------------------------------------
-// Derivados
-// ---------------------------------------------------------------
+// Valores calculados
 
 const plantilla = computed(() => PLANTILLAS[ruta.tipoServicio] || PLANTILLAS.sonido)
 const especiales = computed(() => plantilla.value.especiales || [])
@@ -123,9 +120,7 @@ const totalAlertas = computed(() => {
   return alertasParada(parada.value).filter((a) => a.bloquea).length
 })
 
-// ---------------------------------------------------------------
-// Construccion de la hoja
-// ---------------------------------------------------------------
+// Armado de la hoja
 
 function crearRutaVacia(tipo = 'sonido') {
   const fecha = new Date().toISOString().slice(0, 10)
@@ -278,9 +273,7 @@ watch(
   },
 )
 
-// ---------------------------------------------------------------
 // Reglas de control
-// ---------------------------------------------------------------
 
 function alertasDeFila(fila) {
   const lista = []
@@ -388,9 +381,7 @@ function alertasCierre() {
   return lista
 }
 
-// ---------------------------------------------------------------
-// Persistencia y movimientos
-// ---------------------------------------------------------------
+// Guardado y movimientos
 
 function movimiento(fila, tipoEvento, cantidad, p, s) {
   return {
@@ -533,9 +524,7 @@ async function cerrarRuta() {
   if (ok) mensaje.value = 'Hoja cerrada. El historial y la trazabilidad ya están actualizados.'
 }
 
-// ---------------------------------------------------------------
-// Historial, trazabilidad y exportacion
-// ---------------------------------------------------------------
+// Historial, trazabilidad y exportación
 
 async function cargarHistorial() {
   try {
@@ -614,9 +603,7 @@ function actualizarRed() {
   sinInternet.value = !navigator.onLine
 }
 
-// ---------------------------------------------------------------
-// Borrador y ciclo de vida
-// ---------------------------------------------------------------
+// Borrador y arranque
 
 const borrador = useBorrador({
   clave: 'checklist-ruta-activa',
@@ -691,7 +678,7 @@ onBeforeUnmount(() => {
       <div v-if="mensaje" class="mensaje ok">{{ mensaje }}</div>
       <div v-if="error" class="mensaje error">{{ error }}</div>
 
-      <!-- ---------------- HOJA ---------------- -->
+      <!-- Hoja -->
       <template v-if="vista === 'ruta'">
         <div class="toolbar">
           <button type="button" class="btn" @click="reiniciarRuta">＋ Hoja en blanco</button>
@@ -971,7 +958,7 @@ onBeforeUnmount(() => {
         </section>
       </template>
 
-      <!-- ---------------- HISTORIAL ---------------- -->
+      <!-- Historial -->
       <template v-else-if="vista === 'historial'">
         <section class="panel">
           <div class="panel-head">
@@ -1010,7 +997,7 @@ onBeforeUnmount(() => {
         </section>
       </template>
 
-      <!-- ---------------- TRAZABILIDAD ---------------- -->
+      <!-- Trazabilidad -->
       <template v-else-if="vista === 'trazabilidad'">
         <section class="panel">
           <div class="panel-head">

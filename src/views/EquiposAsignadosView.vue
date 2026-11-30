@@ -1,17 +1,9 @@
 <script setup>
-// Tab "EQUIPOS ASIGNADOS" de index.html (lineas 747-764) y su logica `asig*`
-// (lineas 4183-4248). En el original TODO el contenido se armaba con innerHTML
-// desde JS; aqui se reconstruye con templates de Vue.
+// Pantalla de equipos asignados: personas, asignaciones, devoluciones e historial.
 //
-// Colecciones propias de la pantalla: el original las tenia en variables
-// globales (linea 4187) y las leia con asigLeer(). Como no viven en
-// useDatosStore (que solo carga las 14 colecciones principales), se cargan aqui
-// con listar() y se guardan en ref([]) locales.
-//
-// Excepcion: `inventario` ya esta en el store y normalizado
-// (normalizarInventario); el original lo re-leia en asigCargar() (linea 4218).
-// Aqui se lee de datos.inventario y se refresca con datos.recargar('inventario')
-// despues de cada escritura para que otras vistas tambien lo vean al dia.
+// Estas colecciones no están en el store general, así que se cargan aparte y
+// se guardan en variables locales. El inventario sí viene del store y se recarga
+// después de cada cambio para que otras vistas lo vean al día.
 import { computed, onMounted, ref, watch } from 'vue'
 import AccesoriosSelect from '@/components/equipos/AccesoriosSelect.vue'
 import BaseModal from '@/components/ui/BaseModal.vue'
@@ -25,36 +17,33 @@ const auth = useAuthStore()
 const datos = useDatosStore()
 
 // ---------------------------------------------------------------
-// Estado (variables globales del original, linea 4187)
+// Datos de la pantalla
 // ---------------------------------------------------------------
-const personas = ref([]) // personasEquipos
-const asignaciones = ref([]) // asignacionesEquipos
-// El original carga `devolucionesEquipos` en asigCargar() (linea 4217) aunque
-// esta pestana no la use; se conserva la carga por fidelidad.
-const devoluciones = ref([]) // devolucionesEquipos
-const movimientos = ref([]) // movimientosEquipos
-const legado = ref([]) // equiposOficina (datos "legacy", id legacy:<id>)
-// `inventario` del original (linea 4218): ya normalizado en el store.
+const personas = ref([]) // Personas
+const asignaciones = ref([]) // Asignaciones
+const devoluciones = ref([]) // Devoluciones
+const movimientos = ref([]) // Movimientos
+const legado = ref([]) // Equipos antiguos
+// Inventario del store, ya normalizado.
 const inventario = computed(() => datos.inventario)
 
 const cargando = ref(true)
-const vistaActual = ref('resumen') // asigVistaActual (linea 4188)
-const busqueda = ref('') // input #asigBusqueda (linea 754)
+const vistaActual = ref('resumen') // Pestaña visible
+const busqueda = ref('') // Texto buscado
 const filtroEstado = ref('Todos')
 
 // ---------------------------------------------------------------
-// Helpers (lineas 4189-4194)
+// Utilidades
 // ---------------------------------------------------------------
-// asigClave: normaliza texto para comparar codigos/seriales.
+// Normaliza texto para comparar códigos y seriales.
 const clave = (value) => String(value || '').toUpperCase().replace(/[^A-Z0-9]/g, '')
-// asigTexto() no se porta: Vue escapa el HTML solo (no hay innerHTML).
+// Vue escapa el HTML, así que los nombres se muestran tal cual.
 const nombreEquipo = (e) => [e.tipo, e.marca, e.modelo].filter(Boolean).join(' ') || 'Equipo'
 const codigoDe = (e) => e.codigo || e.referencia || e.numInventario || e.id
 const legadoActivo = (e) => !e.devFecha && !e.devRecibido && (e.respNombre || e.entRecibido)
 
-// asigEquipoInventario (lineas 4195-4205): enlaza un registro legacy de
-// equiposOficina con su equipo del inventario nuevo (por codigo, serial o
-// consecutivo + tipo).
+// Enlaza un equipo antiguo con su registro del inventario por código, serial
+// o consecutivo y tipo.
 function equipoInventario(legacy) {
   const codigo = clave(legacy.numInventario || legacy.codigo)
   const serial = clave(legacy.serie)
@@ -80,7 +69,7 @@ function equipoInventario(legacy) {
   )
 }
 
-// asigEstado (lineas 4206-4212): estado visible del equipo del inventario.
+// Estado del equipo en el inventario.
 function estado(e) {
   if (invEsComun(e)) return 'Uso común'
   if (e.asignacionActivaId || e.estadoGestion === 'Asignado') return 'Asignado'
@@ -96,7 +85,7 @@ function estado(e) {
   return e.estadoGestion || 'Disponible'
 }
 
-// asigClaseEstado (linea 4213): clase del badge segun el estado.
+// Color de la etiqueta según el estado.
 function claseEstado(s) {
   return s === 'Asignado'
     ? 'badge-blue'
@@ -109,7 +98,7 @@ function claseEstado(s) {
           : 'badge-green'
 }
 
-// Devoluciones registradas, indexadas por equipo y por codigo/serial.
+// Devoluciones registradas, indexadas por equipo y código.
 const devolucionesIndex = computed(() => {
   const ids = new Set()
   const claves = new Set()
@@ -129,8 +118,8 @@ function tieneDevolucion(e) {
   )
 }
 
-// Un equipo con devolucion registrada que hoy esta disponible se muestra como
-// "Devuelto" para diferenciarlo de los que nunca se asignaron.
+// Un equipo devuelto y disponible se marca como "Devuelto" para distinguirlo
+// de los que nunca se asignaron.
 function estadoVisible(e) {
   const s = estado(e)
   if (s === 'Disponible' && tieneDevolucion(e)) return 'Devuelto'
@@ -138,9 +127,9 @@ function estadoVisible(e) {
 }
 
 // ---------------------------------------------------------------
-// Carga de datos (asigLeer / asigCargar, lineas 4214-4221)
+// Carga de datos
 // ---------------------------------------------------------------
-// asigLeer: una coleccion que falle no rompe la vista.
+// Si una colección falla, se sigue mostrando el resto.
 async function leer(col) {
   try {
     return await listar(col)
@@ -150,7 +139,7 @@ async function leer(col) {
   }
 }
 
-// asigCargar: lee las 5 colecciones propias de la pantalla.
+// Lee las colecciones de esta pantalla.
 async function cargar() {
   const [p, a, d, m, l] = await Promise.all(
     [
@@ -168,7 +157,7 @@ async function cargar() {
   legado.value = l
 }
 
-// Recarga todo lo que la vista muestra (incluye inventario del store).
+// Recarga la pantalla y el inventario compartido.
 async function recargarTodo() {
   await Promise.all([cargar(), datos.recargar('inventario')])
 }
@@ -179,7 +168,7 @@ onMounted(async () => {
 })
 
 // ---------------------------------------------------------------
-// Estadisticas y listas (asigRender y asigRender*, lineas 4224-4238)
+// Totales y listas
 // ---------------------------------------------------------------
 const asignables = computed(() => inventario.value.filter((e) => !invEsComun(e)))
 const equiposComunes = computed(() => inventario.value.filter((e) => invEsComun(e)))
@@ -199,12 +188,12 @@ const stats = computed(() => {
   }
 })
 
-// asigPanel (linea 4223).
+// Cambia de pestaña.
 function panel(vista) {
   vistaActual.value = vista
 }
 
-// asigRender: filas del resumen "Estado actual del inventario".
+// Filas del resumen del inventario.
 const filasResumen = computed(() => {
   const q = busqueda.value.toLowerCase()
   return asignables.value
@@ -214,7 +203,7 @@ const filasResumen = computed(() => {
     .filter((e) => filtroEstado.value === 'Todos' || estadoVisible(e) === filtroEstado.value)
 })
 
-// asigRenderEquipos: filas de "Equipos del inventario".
+// Filas de equipos del inventario.
 const filasEquipos = computed(() => {
   const q = busqueda.value.toLowerCase()
   return asignables.value
@@ -222,7 +211,7 @@ const filasEquipos = computed(() => {
     .filter((e) => filtroEstado.value === 'Todos' || estadoVisible(e) === filtroEstado.value)
 })
 
-// asigRenderDevoluciones: historial de devoluciones registradas.
+// Lista de devoluciones ya registradas.
 const filasDevoluciones = computed(() => {
   const q = busqueda.value.toLowerCase()
   return [...devoluciones.value]
@@ -246,8 +235,7 @@ const filasDevoluciones = computed(() => {
     )
 })
 
-// asigRenderHistorial: historial completo (asignaciones + registros legacy),
-// lo mas reciente primero.
+// Historial completo, con lo más reciente primero.
 const filasHistorial = computed(() => {
   const antiguos = legado.value.flatMap((e) => {
     const filas = [
@@ -292,7 +280,7 @@ function equiposActivosDe(p) {
 }
 
 // ---------------------------------------------------------------
-// Historial por equipo (asigMostrarHistorial, linea 4239)
+// Historial de un equipo
 // ---------------------------------------------------------------
 const modalHistorial = ref(false)
 const historialEquipo = ref(null)
@@ -318,7 +306,7 @@ function mostrarHistorial(e) {
 }
 
 // ---------------------------------------------------------------
-// Selects de los modales (asigRellenarSelects, linea 4240)
+// Selectores de los modales
 // ---------------------------------------------------------------
 const opcionesPersonas = computed(() => personas.value.filter((p) => p.estado !== 'Inactivo'))
 const opcionesEquipos = computed(() =>
@@ -364,12 +352,12 @@ const formDevolucion = ref({
 })
 const formPersona = ref({ nombre: '', documento: '', cargo: '', area: '', correo: '', telefono: '' })
 
-// asigPuedeEditar (linea 4193).
+// Permite editar solo a quien tenga acceso.
 function puedeEditar() {
   return auth.puedeEditarEquipos
 }
 
-// asigAbrirAsignacion (linea 4241).
+// Prepara el formulario de asignación.
 function abrirAsignacion() {
   if (!puedeEditar()) return alert('Acceso administrativo requerido.')
   formAsignacion.value = {
@@ -384,14 +372,14 @@ function abrirAsignacion() {
   modalAsignacion.value = true
 }
 
-// asigAbrirPersona (linea 4242).
+// Prepara el formulario de persona.
 function abrirPersona() {
   if (!puedeEditar()) return alert('Acceso administrativo requerido.')
   formPersona.value = { nombre: '', documento: '', cargo: '', area: '', correo: '', telefono: '' }
   modalPersona.value = true
 }
 
-// asigAbrirDevolucion (linea 4243).
+// Prepara el formulario de devolución.
 function abrirDevolucion() {
   if (!puedeEditar()) return alert('Acceso administrativo requerido.')
   formDevolucion.value = {
@@ -407,12 +395,12 @@ function abrirDevolucion() {
   modalDevolucion.value = true
 }
 
-// asigMostrarEquipo (linea 4244): datos del equipo elegido en el modal.
+// Datos del equipo elegido en el modal.
 const equipoSeleccionado = computed(
   () => inventario.value.find((x) => x.id === formAsignacion.value.equipo) || null,
 )
 
-// asigMostrarDevolucion (linea 4245): resumen de la asignacion a devolver.
+// Resumen de la asignación que se va a devolver.
 const infoDevolucion = computed(() => {
   const v = formDevolucion.value.asignacion
   if (!v) return null
@@ -434,8 +422,7 @@ const infoDevolucion = computed(() => {
   }
 })
 
-// Reemplaza el `document.getElementById('asigDevPersona').value = ...` del
-// original: al elegir la asignacion se autocompleta "Persona que devuelve".
+// Al elegir la asignación se autocompleta quién devuelve y los accesorios.
 watch(infoDevolucion, (info) => {
   if (info?.tipo === 'legacy') {
     formDevolucion.value.personaDevuelve = info.obj.respNombre || info.obj.entRecibido || ''
@@ -447,9 +434,9 @@ watch(infoDevolucion, (info) => {
 })
 
 // ---------------------------------------------------------------
-// Guardar (asigGuardar*, lineas 4246-4248)
+// Guardar
 // ---------------------------------------------------------------
-// asigGuardarPersona (linea 4246).
+// Guarda una persona nueva.
 async function guardarPersona() {
   if (!puedeEditar()) return
   const f = formPersona.value
@@ -472,8 +459,7 @@ async function guardarPersona() {
   }
 }
 
-// asigGuardarAsignacion (linea 4247): crea la asignacion, el movimiento y
-// actualiza el inventario en un solo batch.
+// Crea la asignación, el movimiento y actualiza el inventario de una sola vez.
 async function guardarAsignacion() {
   if (!puedeEditar()) return
   const f = formAsignacion.value
@@ -535,8 +521,7 @@ async function guardarAsignacion() {
   }
 }
 
-// asigGuardarDevolucion (linea 4248): marca la asignacion (nueva o legacy) como
-// devuelta, registra el movimiento y libera el equipo del inventario.
+// Marca la asignación como devuelta, registra el movimiento y libera el equipo.
 async function guardarDevolucion() {
   if (!puedeEditar()) return
   const f = formDevolucion.value
@@ -639,7 +624,7 @@ async function guardarDevolucion() {
 <template>
   <div class="container">
     <div class="card">
-      <!-- Encabezado (index.html lineas 749-752) -->
+      <!-- Encabezado -->
       <div style="display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; flex-wrap: wrap; margin-bottom: 0.8rem">
         <div>
           <h2 style="margin: 0">🖥️ Equipos Asignados</h2>
@@ -652,7 +637,7 @@ async function guardarDevolucion() {
         </div>
       </div>
 
-      <!-- Estadisticas: #asigStats (asigRender, linea 4228) -->
+      <!-- Totales -->
       <div class="stats">
         <div class="stat"><div class="num">{{ stats.equipos }}</div><div class="lbl">Equipos</div></div>
         <div class="stat"><div class="num">{{ stats.disponibles }}</div><div class="lbl">Disponibles</div></div>
@@ -665,7 +650,7 @@ async function guardarDevolucion() {
         Los equipos de uso común se administran desde Inventario y no se asignan individualmente.
       </p>
 
-      <!-- Buscador y botones de panel (linea 754) -->
+      <!-- Buscador y pestañas -->
       <div style="display: flex; gap: 0.5rem; flex-wrap: wrap; margin-bottom: 0.8rem">
         <input v-model="busqueda" placeholder="Buscar código, serial, equipo o persona" style="flex: 1; min-width: 220px" />
         <select
@@ -685,10 +670,10 @@ async function guardarDevolucion() {
         <button class="btn btn-outline btn-sm" @click="panel('devoluciones')">Devoluciones</button>
       </div>
 
-      <!-- Contenido: #asigContenido (asigRender, lineas 4229-4238) -->
+      <!-- Contenido de la pestaña -->
       <div v-if="cargando" class="empty">Cargando equipos...</div>
       <div v-else>
-        <!-- asigRenderPersonas (linea 4236) -->
+        <!-- Personas y sus equipos -->
         <template v-if="vistaActual === 'personas'">
           <h3 style="color: #0f3460; font-size: 1rem">Personas y equipos asignados</h3>
           <div class="table-wrap">
@@ -708,7 +693,7 @@ async function guardarDevolucion() {
           </div>
         </template>
 
-        <!-- asigRenderEquipos (linea 4237) -->
+        <!-- Equipos del inventario -->
         <template v-else-if="vistaActual === 'equipos'">
           <h3 style="color: #0f3460; font-size: 1rem">Equipos del inventario</h3>
           <div class="table-wrap">
@@ -734,7 +719,7 @@ async function guardarDevolucion() {
           </div>
         </template>
 
-        <!-- asigRenderHistorial (linea 4238) -->
+        <!-- Historial de asignaciones -->
         <template v-else-if="vistaActual === 'historial'">
           <h3 style="color: #0f3460; font-size: 1rem">Historial completo de asignaciones</h3>
           <div class="table-wrap">
@@ -754,7 +739,7 @@ async function guardarDevolucion() {
           </div>
         </template>
 
-        <!-- asigRenderDevoluciones -->
+        <!-- Devoluciones -->
         <template v-else-if="vistaActual === 'devoluciones'">
           <h3 style="color: #0f3460; font-size: 1rem">Equipos devueltos</h3>
           <div v-if="!filasDevoluciones.length" class="empty">
@@ -809,7 +794,7 @@ async function guardarDevolucion() {
           </div>
         </template>
 
-        <!-- asigRender, resumen (linea 4234) -->
+        <!-- Resumen -->
         <template v-else>
           <h3 style="color: #0f3460; font-size: 1rem">Estado actual del inventario</h3>
           <div class="table-wrap">
@@ -837,7 +822,7 @@ async function guardarDevolucion() {
       </div>
     </div>
 
-    <!-- Modal #asigModalAsignacion (linea 759) -->
+    <!-- Modal de asignación -->
     <BaseModal :abierto="modalAsignacion" ancho="680px" @cerrar="modalAsignacion = false">
       <h2>Nueva asignación</h2>
       <form @submit.prevent="guardarAsignacion">
@@ -874,7 +859,7 @@ async function guardarDevolucion() {
           <AccesoriosSelect v-model="formAsignacion.accesorios" />
         </div>
         <div class="full">
-          <!-- #asigEquipoInfo (asigMostrarEquipo, linea 4244) -->
+          <!-- Datos del equipo elegido -->
           <div class="notice">
             <template v-if="equipoSeleccionado">
               <strong>{{ nombreEquipo(equipoSeleccionado) }}</strong> · Código {{ codigoDe(equipoSeleccionado) }} ·
@@ -892,7 +877,7 @@ async function guardarDevolucion() {
       </form>
     </BaseModal>
 
-    <!-- Modal #asigModalDevolucion (linea 760) -->
+    <!-- Modal de devolución -->
     <BaseModal :abierto="modalDevolucion" ancho="680px" @cerrar="modalDevolucion = false">
       <h2>Registrar devolución</h2>
       <form @submit.prevent="guardarDevolucion">
@@ -904,7 +889,7 @@ async function guardarDevolucion() {
           </select>
         </div>
         <div class="full">
-          <!-- #asigDevolucionInfo (asigMostrarDevolucion, linea 4245) -->
+          <!-- Resumen de la asignación -->
           <div class="notice">{{ infoDevolucion ? infoDevolucion.texto : 'Seleccione una asignación.' }}</div>
         </div>
         <div><label>Fecha devolución</label><input v-model="formDevolucion.fecha" type="date" required /></div>
@@ -938,7 +923,7 @@ async function guardarDevolucion() {
       </form>
     </BaseModal>
 
-    <!-- Modal #asigModalPersona (linea 761) -->
+    <!-- Modal de persona -->
     <BaseModal :abierto="modalPersona" ancho="600px" @cerrar="modalPersona = false">
       <h2>Nueva persona</h2>
       <form @submit.prevent="guardarPersona">
@@ -955,7 +940,7 @@ async function guardarDevolucion() {
       </form>
     </BaseModal>
 
-    <!-- Modal #asigModalHistorial (linea 762) -->
+    <!-- Modal de historial -->
     <BaseModal :abierto="modalHistorial" ancho="780px" @cerrar="modalHistorial = false">
       <h2>Historial: {{ historialEquipo ? codigoDe(historialEquipo) : 'Equipo' }}</h2>
       <template v-if="historialDetalle">
@@ -977,7 +962,7 @@ async function guardarDevolucion() {
                 <td>{{ x.personaNombre || '-' }}</td>
                 <td>{{ x.observaciones || '-' }}</td>
               </tr>
-              <!-- Registros legacy de equiposOficina -->
+              <!-- Registros de equipos antiguos -->
               <tr v-for="(x, i) in historialDetalle.antiguos" :key="'o' + i">
                 <td>{{ x.entFecha || '-' }}</td>
                 <td>Registro anterior</td>
@@ -996,7 +981,7 @@ async function guardarDevolucion() {
 </template>
 
 <style scoped>
-/* .notice viene del <style> de asignaciones-equipos.html (linea 60). */
+/* Aviso dentro de los modales. */
 .notice {
   padding: 0.7rem;
   border-radius: 8px;
@@ -1006,8 +991,7 @@ async function guardarDevolucion() {
   margin-bottom: 0.75rem;
 }
 
-/* .badge-red no existia ni en base.css ni en el original, pero asigClaseEstado()
-   ya devolvia esa clase para el estado "Dañado": se define aqui. */
+/* Etiqueta roja para los equipos en estado "Dañado". */
 .badge-red {
   background: #fee2e2;
   color: #991b1b;

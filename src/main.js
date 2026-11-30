@@ -1,5 +1,4 @@
-// Estilos compartidos extraidos del <style> de la antigua index.html.
-// Debe ir antes que los componentes para que sus estilos ganen en empates.
+// Estilos comunes de la app. Se cargan antes para que cada componente pueda ajustarlos después.
 import './assets/base.css'
 
 import { createApp } from 'vue'

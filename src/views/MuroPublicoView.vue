@@ -1,10 +1,5 @@
 <script setup>
-// Muro publico.
-//
-// Une las dos versiones que existian del mismo contenido:
-//  - el tab "Muro Publico" de index.html (lineas 701-741 y 2747-2948)
-//  - la pagina suelta muro-publico.html
-// Ahora hay un solo componente y una sola logica.
+// Muro público: reservas y préstamos de carros y equipos a la vista de todos.
 import { computed, ref } from 'vue'
 import BaseModal from '@/components/ui/BaseModal.vue'
 import FirmaCanvas from '@/components/ui/FirmaCanvas.vue'
@@ -19,15 +14,14 @@ import { ahora, hoy } from '@/utils/fechas'
 const auth = useAuthStore()
 const datos = useDatosStore()
 
-// El original mostraba lo ultimo creado primero: [...arr].reverse()
+// Lo último registrado se muestra primero.
 const prestamos = computed(() => [...datos.prestamos].reverse())
 const equipos = computed(() => [...datos.equipos].reverse())
 // Una reserva confirmada pasa a estado "Solicitado" y sale de la lista.
 const reservas = computed(() => datos.reservas.filter((r) => r.estado !== 'Solicitado'))
-// El visitante necesita poder elegir placa. Ademas del catalogo de vehiculos se
-// toman las placas que ya aparecen en reservas/prestamos (colecciones que el
-// muro siempre muestra), para que el select nunca quede vacio por un dato que
-// no alcanzo a cargar.
+// El visitante debe poder elegir placa. Si el catálogo no cargó del todo,
+// también se toman las placas de reservas y préstamos para que el selector
+// nunca quede vacío.
 const opcionesVehiculos = computed(() => {
   const porPlaca = new Map()
   const agregar = (placa, texto) => {
@@ -47,12 +41,10 @@ const opcionesVehiculos = computed(() => {
 
 const cargandoVehiculos = computed(() => datos.cargando)
 const sinVehiculos = computed(() => !cargandoVehiculos.value && !opcionesVehiculos.value.length)
-// Al registrar la hora de entrada, el prestamo queda devuelto automaticamente.
+// Al registrar la hora de entrada, el préstamo queda devuelto automáticamente.
 const estadoFormPrestamo = computed(() => (formPrestamo.value.horaEntrada ? 'Devuelto' : 'En uso'))
 
-// ---------------------------------------------------------------
 // Modales
-// ---------------------------------------------------------------
 const modalPrestamo = ref(false)
 const modalReserva = ref(false)
 const modalEquipo = ref(false)
@@ -61,7 +53,7 @@ const formPrestamo = ref({})
 const formReserva = ref({})
 const formEquipo = ref({})
 
-// Borradores: si Lina recarga la pagina a mitad de un formulario no lo pierde.
+// Si Lina recarga a mitad de un formulario, no pierde lo escrito.
 const borradorPrestamo = useBorrador({
   clave: 'muro:prestamo-carro',
   fuente: formPrestamo,
@@ -92,8 +84,7 @@ const borradorEquipo = useBorrador({
 })
 const restauradoEquipo = borradorEquipo.restaurado
 
-// Si el catalogo de vehiculos no cargo (red lenta o lectura incompleta), se
-// vuelve a pedir justo cuando el visitante abre el modal del selector.
+// Si las placas no cargaron, se vuelven a pedir al abrir el selector.
 async function asegurarVehiculos() {
   if (opcionesVehiculos.value.length) return
   await Promise.all([
@@ -175,9 +166,7 @@ function abrirModalEquipo(item) {
   if (!item) borradorEquipo.reiniciar()
 }
 
-// ---------------------------------------------------------------
 // Guardar
-// ---------------------------------------------------------------
 async function guardarPrestamo() {
   const f = formPrestamo.value
   const obj = {
@@ -231,9 +220,7 @@ async function guardarEquipo() {
   borradorEquipo.limpiar()
 }
 
-// ---------------------------------------------------------------
-// Confirmar reservas (solo admin): genera el prestamo automatico
-// ---------------------------------------------------------------
+// Confirmar reservas (solo admin): genera el préstamo automático
 async function confirmarReserva(r) {
   if (!auth.esAdmin) return
   await actualizar('reservas', r.id, { estado: 'Solicitado' })
@@ -250,9 +237,7 @@ async function confirmarReserva(r) {
   await datos.recargarVarias(['reservas', 'prestamos'])
 }
 
-// ---------------------------------------------------------------
 // Eliminar (solo admin)
-// ---------------------------------------------------------------
 async function eliminarPrestamo(item) {
   if (!auth.esAdmin) return
   if (!confirm('¿Eliminar préstamo?')) return
@@ -291,7 +276,7 @@ function verFirma(dataUrl) {
     </div>
 
     <div class="muro-grid">
-      <!-- ============ CARROS ============ -->
+      <!-- Carros -->
       <div class="card" style="margin: 0">
         <div class="reserva-box reserva-box-carros">
           <div class="reserva-head">
@@ -359,14 +344,14 @@ function verFirma(dataUrl) {
         </div>
       </div>
 
-      <!-- ============ EQUIPOS ============ -->
+      <!-- Equipos -->
       <div class="card" style="margin: 0">
         <div class="seccion-head">
           <h2 style="margin: 0; font-size: 1rem">📦 Préstamo de Equipos</h2>
           <button class="btn btn-primary btn-sm" @click="abrirModalEquipo()">+ Solicitar</button>
         </div>
 
-        <!-- Reservas de equipos: componente compartido con Prestamo Equipos -->
+        <!-- Reservas de equipos, el mismo panel de Préstamo Equipos -->
         <ReservasEquiposPanel compacto />
 
         <div v-if="!equipos.length" class="empty">No hay préstamos de equipos</div>
@@ -413,7 +398,7 @@ function verFirma(dataUrl) {
       </div>
     </div>
 
-    <!-- ============ MODAL PRESTAMO CARRO ============ -->
+    <!-- Modal de préstamo de carro -->
     <BaseModal :abierto="modalPrestamo" @cerrar="modalPrestamo = false">
       <h2>{{ formPrestamo.id ? 'Editar Préstamo' : 'Registrar Préstamo' }}</h2>
       <p v-if="restauradoPrestamo" class="borrador-aviso">
@@ -467,7 +452,7 @@ function verFirma(dataUrl) {
       </form>
     </BaseModal>
 
-    <!-- ============ MODAL RESERVA ============ -->
+    <!-- Modal de reserva -->
     <BaseModal :abierto="modalReserva" @cerrar="modalReserva = false">
       <h2>Nueva Reserva</h2>
       <p v-if="restauradoReserva" class="borrador-aviso">
@@ -510,7 +495,7 @@ function verFirma(dataUrl) {
       </form>
     </BaseModal>
 
-    <!-- ============ MODAL EQUIPO ============ -->
+    <!-- Modal de préstamo de equipo -->
     <BaseModal :abierto="modalEquipo" @cerrar="modalEquipo = false">
       <h2>{{ formEquipo.id ? 'Editar Préstamo Equipo' : 'Registrar Préstamo Equipo' }}</h2>
       <p v-if="restauradoEquipo" class="borrador-aviso">

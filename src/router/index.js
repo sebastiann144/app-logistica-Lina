@@ -2,13 +2,11 @@ import { createRouter, createWebHistory } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 import MuroPublicoView from '@/views/MuroPublicoView.vue'
 
-// Cada "tab" del index.html original ahora es una ruta.
-// Las rutas con meta.requiere replican las comprobaciones de cambiarTab():
-//  - 'admin'  -> solo la cuenta de operaciones
-//  - 'mant'   -> admin o la cuenta de mantenimiento
-//  - 'equipos'-> admin o la cuenta de gestion humana
-// meta.sinShell oculta la cabecera y la barra de sesion, igual que hacia el
-// original con los tabs "de iframe" (Mant. Equipos y Equipos Asignados).
+// Cada pantalla tiene su ruta. `requiere` define quién puede entrar:
+//  - 'admin'   -> solo operaciones
+//  - 'mant'    -> operaciones o mantenimiento
+//  - 'equipos' -> operaciones o gestión humana
+// `sinShell` quita la cabecera y la barra de sesión en las vistas a pantalla completa.
 const router = createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),
   routes: [
@@ -66,22 +64,19 @@ const router = createRouter({
       component: () => import('@/views/InventarioView.vue'),
       meta: { requiere: 'admin' },
     },
-    // URLs de las paginas sueltas del sitio original que ya no existen como
-    // pantalla propia. Se mantienen para no romper enlaces guardados:
-    //  - /asignaciones-equipos.html era el mismo modulo que EquiposAsignadosView.
-    //  - /equipos-oficina.html era el modulo anterior; sus registros se ven como
-    //    "registros anteriores" dentro de Equipos Asignados.
+    // Estos enlaces siguen existiendo en favoritos y se redirigen a la pantalla correcta:
+    //  - /asignaciones-equipos.html -> Equipos Asignados.
+    //  - /equipos-oficina.html -> Equipos Asignados (ahí se ven los registros antiguos).
     { path: '/asignaciones-equipos', redirect: '/equipos-asignados' },
     { path: '/equipos-oficina', redirect: '/equipos-asignados' },
-    // Ruta comodin: cualquier URL desconocida vuelve al muro publico.
+    // Cualquier dirección desconocida vuelve al Muro Público.
     { path: '/:pathMatch(.*)*', redirect: '/muro-publico' },
   ],
 })
 
 router.beforeEach(async (to) => {
   const auth = useAuthStore()
-  // Espera a que Firebase diga si hay sesion antes de decidir (si no, un admin
-  // que recarga la pagina seria enviado al muro publico).
+  // Esperamos a saber si hay sesión antes de decidir; si no, un admin que recarga acabaría en el muro.
   await auth.esperarListo()
   if (!auth.puede(to.meta.requiere)) {
     return { name: 'muro-publico' }

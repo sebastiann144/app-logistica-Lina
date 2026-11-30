@@ -1,10 +1,8 @@
 <script setup>
-// Tabla reutilizable de items del checklist.
-// La usa la preparacion en empresa (solo Enviado) y cada parada
-// (Enviado / Recibido / Devuelto). No decide reglas: solo muestra los datos y
-// avisa al padre cuando cambia una cantidad.
-//
-// El badge "fijo" marca los numeros rojos de la planilla fisica: elementos que
+// Tabla de elementos del checklist. La usa la preparación en empresa (solo Enviado)
+// y cada parada (Enviado / Recibido / Devuelto). Solo muestra datos y avisa
+// al componente padre cuando cambia una cantidad.
+// La etiqueta "fijo" marca los números rojos de la planilla: elementos que
 // siempre van en esa canasta y casi no se mueven.
 import { computed, ref } from 'vue'
 import { totalFila } from '@/utils/checklistPlantillas'

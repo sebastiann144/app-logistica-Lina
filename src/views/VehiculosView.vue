@@ -1,13 +1,6 @@
 <script setup>
-// Tab "Vehiculos" con sus 8 sub-pestanas.
-//
-// Origen: index.html
-//  - HTML del tab y sub-paneles: lineas 553-668
-//  - Modales: modalVehiculo 863-881, modalMantenimiento 881-912,
-//    modalGasolina 912-930, modalLiquido 930-951, modalRevisionGas 1073-1096,
-//    modalSoat 1096-1116, modalKm 1116-1134, modalPermiso 1134-1170
-//  - JS: filtro 1270-1301; CRUD de cada sub-tab 1648-2350; kilometraje 3021-3137;
-//    stats 3349-3365 y alertas 3370-3494 (sus elementos viven dentro de este tab)
+// Pantalla de vehículos con sus pestañas de información, mantenimiento,
+// gasolina, aceite, pico y placa, gas, SOAT y kilometraje.
 import { computed, ref } from 'vue'
 import BaseModal from '@/components/ui/BaseModal.vue'
 import { actualizar, crear, eliminar } from '@/services/firestore'
@@ -21,7 +14,7 @@ const datos = useDatosStore()
 const filtro = useFiltroStore()
 
 // ---------------------------------------------------------------
-// Sub-pestanas (original: cambiarSubTab, lineas 1609-1614)
+// Pestañas internas
 // ---------------------------------------------------------------
 const SUB_TABS = [
   { id: 'subInfo', texto: 'Info' },
@@ -36,22 +29,19 @@ const SUB_TABS = [
 const subTab = ref('subInfo')
 
 // ---------------------------------------------------------------
-// Filtro por vehiculo (global)
-// (original: filtrarPorVehiculo/cambiarFiltroVehiculo/poblarFiltrosVehiculo,
-//  lineas 1270-1301). El estado vive en useFiltroStore para que la misma placa
-//  filtre tambien Home y Prestamo Carros. VEHICULO_CAMPOS (1258-1268): en estas
-//  colecciones el campo siempre es "vehiculo".
+// Filtro por vehículo, compartido con el inicio y el préstamo de carros.
+// El estado vive en useFiltroStore para que la misma placa filtre en ambas vistas.
 // ---------------------------------------------------------------
 function filtrar(arr) {
   return filtro.filtrar(arr)
 }
 
-// Vehiculos que se usan en stats, fluidos, km y en las alertas por km (linea 2023).
+// Vehículos que se usan en los totales, fluidos, kilómetros y alertas.
 const vehiculosFiltrados = computed(() =>
   filtro.vehiculo ? datos.vehiculos.filter((v) => v.placa === filtro.vehiculo) : datos.vehiculos,
 )
 
-// Listas "lo ultimo primero" (original: [...datos].reverse()).
+// Listas con el registro más reciente primero.
 const mantenimientosFiltrados = computed(() => [...filtrar(datos.mantenimientos)].reverse())
 const gasolinaFiltrada = computed(() => [...filtrar(datos.gasolina)].reverse())
 const liquidosFiltrados = computed(() => [...filtrar(datos.liquidos)].reverse())
@@ -59,12 +49,12 @@ const permisosFiltrados = computed(() => [...filtrar(datos.permisos)].reverse())
 const revisionesGasFiltradas = computed(() => [...filtrar(datos.revisionGas)].reverse())
 const soatFiltrado = computed(() => [...filtrar(datos.soat)].reverse())
 
-// Opciones de los <select> de vehiculo (original: llenarSelectVehiculos, 4159-4172).
+// Opciones del selector de vehículos.
 const opcionesVehiculos = computed(() =>
   datos.vehiculos.map((v) => ({ placa: v.placa, texto: `${v.placa} - ${v.marca} ${v.modelo}` })),
 )
 
-// Opciones de los demas <select> de los modales.
+// Opciones de los demás selectores de los modales.
 const TIPOS_MANTENIMIENTO = [
   'Cambio de Aceite',
   'Frenos',
@@ -99,7 +89,7 @@ const TIPOS_PERMISO = [
 const RESULTADOS_GAS = ['Aprobado', 'Reprobado', 'Pendiente']
 
 // ---------------------------------------------------------------
-// Stats (original: renderStats, lineas 3349-3365)
+// Totales de la pantalla
 // ---------------------------------------------------------------
 const statVehiculos = computed(() => (filtro.activo ? 1 : datos.vehiculos.length))
 
@@ -126,9 +116,8 @@ const statGas = computed(() => {
 })
 
 // ---------------------------------------------------------------
-// Alertas (original: renderAlertas, lineas 3370-3494)
-// Nota: el original repetia el bloque de liquidos dos veces (3405-3412 y
-// 3438-3445). Aqui se deja una sola vez para no duplicar el aviso.
+// Alertas de vencimientos, fluidos, préstamos y kilometraje.
+// El bloque de líquidos aparece una sola vez para no repetir el aviso.
 // ---------------------------------------------------------------
 const alertas = computed(() => {
   const out = []
@@ -240,7 +229,7 @@ const alertas = computed(() => {
     }
   })
 
-  // Alertas de kilometraje (cada 10.000 km + vencimiento personalizado).
+  // Alertas de kilometraje: cada 10.000 km y el vencimiento que fije el usuario.
   vehiculosFiltrados.value.forEach((v) => {
     const regs = datos.kilometraje
       .filter((k) => k.vehiculo === v.placa)
@@ -281,7 +270,7 @@ const alertas = computed(() => {
 })
 
 // ---------------------------------------------------------------
-// Estado de fluidos por vehiculo (original: renderFluidos, 2018-2038)
+// Estado de los fluidos por vehículo
 // ---------------------------------------------------------------
 const fluidos = computed(() => {
   const liq = filtrar(datos.liquidos)
@@ -302,7 +291,7 @@ const fluidos = computed(() => {
 })
 
 // ---------------------------------------------------------------
-// Kilometraje por vehiculo (original: renderKm, 3021-3073)
+// Kilometraje y próximas metas por vehículo
 // ---------------------------------------------------------------
 const kmPorVehiculo = computed(() =>
   vehiculosFiltrados.value.map((v) => {
@@ -348,9 +337,8 @@ const kmPorVehiculo = computed(() =>
 )
 
 // ---------------------------------------------------------------
-// Estado (badges) de permisos, revision de gas y SOAT
-// (original dentro de renderPermisos 2051-2056, renderRevisionGas 2155-2160,
-//  renderSoat 2257-2264). Se conserva la logica tal cual.
+// Etiquetas de estado de permisos, revisión de gas y SOAT.
+// Cada trámite tiene su propio plazo para mostrar "por vencer".
 // ---------------------------------------------------------------
 function estadoPermiso(p) {
   const vence = new Date(p.fin)
@@ -397,9 +385,7 @@ const formRevisionGas = ref({})
 const formSoat = ref({})
 const formKm = ref({})
 
-// --- Abrir modales (original: abrirModalVehiculo 1669, abrirModalMantenimiento
-// 1759, abrirModalGasolina 1854, abrirModalLiquido 1946, abrirModalPermiso 2076,
-// abrirModalRevisionGas 2180, abrirModalSoat 2284, abrirModalKm 3075) ---
+// --- Abrir modales (uno por cada tipo de registro) ---
 function abrirModalVehiculo(item) {
   formVehiculo.value = item
     ? {
@@ -567,9 +553,7 @@ function abrirModalKm(item) {
   modalKm.value = true
 }
 
-// --- Guardar (original: guardarVehiculo 1685, guardarMantenimiento 1779,
-// guardarGasolina 1871, guardarLiquido 1967, guardarPermiso 2096,
-// guardarRevisionGas 2200, guardarSoat 2304, guardarKm 3093) ---
+// --- Guardar (solo administradores) ---
 async function guardarVehiculo() {
   if (!auth.esAdmin) return
   const f = formVehiculo.value
@@ -708,9 +692,7 @@ async function guardarKm() {
   modalKm.value = false
 }
 
-// --- Eliminar (original: eliminarVehiculo 1719, eliminarMantenimiento 1815,
-// eliminarGasolina 1905, eliminarLiquido 2004, eliminarPermiso 2132,
-// eliminarRevisionGas 2235, eliminarSoat 2341, eliminarKm 3128) ---
+// --- Eliminar registros ---
 async function eliminarVehiculo(item) {
   if (!confirm('Eliminar vehiculo?')) return
   await eliminar('vehiculos', item.id)
@@ -763,7 +745,7 @@ async function eliminarKm(item) {
 
 <template>
   <div>
-    <!-- Alertas (original: alertBarVehiculos/alertListVehiculos, 554-557) -->
+    <!-- Alertas -->
     <div v-if="alertas.length" class="alert-bar show">
       <h3>Alertas</h3>
       <div>
@@ -778,7 +760,7 @@ async function eliminarKm(item) {
       </div>
     </div>
 
-    <!-- Stats (original: lineas 559-564) -->
+    <!-- Totales -->
     <div class="stats">
       <div class="stat">
         <div class="num">{{ statVehiculos }}</div>
@@ -798,7 +780,7 @@ async function eliminarKm(item) {
       </div>
     </div>
 
-    <!-- Sub-pestanas (original: 574-583) -->
+    <!-- Pestañas -->
     <div class="sub-tabs">
       <button
         v-for="t in SUB_TABS"
@@ -811,7 +793,7 @@ async function eliminarKm(item) {
       </button>
     </div>
 
-    <!-- ================= subInfo (585-593) ================= -->
+    <!-- Información de vehículos -->
     <div class="sub-panel" :class="{ active: subTab === 'subInfo' }">
       <div class="card">
         <div
@@ -860,7 +842,7 @@ async function eliminarKm(item) {
       </div>
     </div>
 
-    <!-- ================= subMantenimiento (595-603) ================= -->
+    <!-- Mantenimientos -->
     <div class="sub-panel" :class="{ active: subTab === 'subMantenimiento' }">
       <div class="card">
         <div
@@ -919,7 +901,7 @@ async function eliminarKm(item) {
       </div>
     </div>
 
-    <!-- ================= subGasolina (605-613) ================= -->
+    <!-- Gasolina -->
     <div class="sub-panel" :class="{ active: subTab === 'subGasolina' }">
       <div class="card">
         <div
@@ -970,7 +952,7 @@ async function eliminarKm(item) {
       </div>
     </div>
 
-    <!-- ================= subLiquidos (615-627) ================= -->
+    <!-- Revisión de líquidos -->
     <div class="sub-panel" :class="{ active: subTab === 'subLiquidos' }">
       <div class="card">
         <div
@@ -1022,7 +1004,7 @@ async function eliminarKm(item) {
         </div>
       </div>
 
-      <!-- Estado Actual (original: fluidGrid, 623-626 y renderFluidos 2018-2038) -->
+      <!-- Estado actual de los fluidos -->
       <div class="card">
         <h2>Estado Actual</h2>
         <div class="fluid-grid">
@@ -1040,7 +1022,7 @@ async function eliminarKm(item) {
       </div>
     </div>
 
-    <!-- ================= subPicoPlaca (629-637) ================= -->
+    <!-- Permisos de pico y placa -->
     <div class="sub-panel" :class="{ active: subTab === 'subPicoPlaca' }">
       <div class="card">
         <div
@@ -1095,7 +1077,7 @@ async function eliminarKm(item) {
       </div>
     </div>
 
-    <!-- ================= subRevisionGas (639-647) ================= -->
+    <!-- Revisión de gas -->
     <div class="sub-panel" :class="{ active: subTab === 'subRevisionGas' }">
       <div class="card">
         <div
@@ -1162,7 +1144,7 @@ async function eliminarKm(item) {
       </div>
     </div>
 
-    <!-- ================= subSoat (649-657) ================= -->
+    <!-- SOAT -->
     <div class="sub-panel" :class="{ active: subTab === 'subSoat' }">
       <div class="card">
         <div
@@ -1215,7 +1197,7 @@ async function eliminarKm(item) {
       </div>
     </div>
 
-    <!-- ================= subKilometraje (659-667) ================= -->
+    <!-- Kilometraje -->
     <div class="sub-panel" :class="{ active: subTab === 'subKilometraje' }">
       <div class="card">
         <div
@@ -1282,7 +1264,7 @@ async function eliminarKm(item) {
       </div>
     </div>
 
-    <!-- ================= MODAL VEHICULO (863-879) ================= -->
+    <!-- Modal de vehículos -->
     <BaseModal :abierto="modalVehiculo" @cerrar="modalVehiculo = false">
       <h2>{{ formVehiculo.id ? 'Editar Vehiculo' : 'Agregar Vehiculo' }}</h2>
       <form @submit.prevent="guardarVehiculo">
@@ -1301,7 +1283,7 @@ async function eliminarKm(item) {
       </form>
     </BaseModal>
 
-    <!-- ================= MODAL MANTENIMIENTO (881-910) ================= -->
+    <!-- Modal de mantenimiento -->
     <BaseModal :abierto="modalMantenimiento" @cerrar="modalMantenimiento = false">
       <h2>{{ formMantenimiento.id ? 'Editar Mantenimiento' : 'Registrar Mantenimiento' }}</h2>
       <form @submit.prevent="guardarMantenimiento">
@@ -1341,7 +1323,7 @@ async function eliminarKm(item) {
       </form>
     </BaseModal>
 
-    <!-- ================= MODAL GASOLINA (912-928) ================= -->
+    <!-- Modal de gasolina -->
     <BaseModal :abierto="modalGasolina" @cerrar="modalGasolina = false">
       <h2>Registrar Carga de Gasolina</h2>
       <form @submit.prevent="guardarGasolina">
@@ -1371,7 +1353,7 @@ async function eliminarKm(item) {
       </form>
     </BaseModal>
 
-    <!-- ================= MODAL LIQUIDO (930-948) ================= -->
+    <!-- Modal de líquidos -->
     <BaseModal :abierto="modalLiquido" @cerrar="modalLiquido = false">
       <h2>Revision de Liquidos</h2>
       <form @submit.prevent="guardarLiquido">
@@ -1426,7 +1408,7 @@ async function eliminarKm(item) {
       </form>
     </BaseModal>
 
-    <!-- ================= MODAL PERMISO (1134-1167) ================= -->
+    <!-- Modal de permisos -->
     <BaseModal :abierto="modalPermiso" @cerrar="modalPermiso = false">
       <h2>{{ formPermiso.id ? 'Editar Permiso' : 'Agregar Permiso' }}</h2>
       <form @submit.prevent="guardarPermiso">
@@ -1471,7 +1453,7 @@ async function eliminarKm(item) {
       </form>
     </BaseModal>
 
-    <!-- ================= MODAL REVISION GAS (1073-1093) ================= -->
+    <!-- Modal de revisión de gas -->
     <BaseModal :abierto="modalRevisionGas" @cerrar="modalRevisionGas = false">
       <h2>{{ formRevisionGas.id ? 'Editar Revision de Gas' : 'Registrar Revision de Gas' }}</h2>
       <form @submit.prevent="guardarRevisionGas">
@@ -1510,7 +1492,7 @@ async function eliminarKm(item) {
       </form>
     </BaseModal>
 
-    <!-- ================= MODAL SOAT (1096-1113) ================= -->
+    <!-- Modal SOAT -->
     <BaseModal :abierto="modalSoat" @cerrar="modalSoat = false">
       <h2>{{ formSoat.id ? 'Editar SOAT' : 'Registrar SOAT' }}</h2>
       <form @submit.prevent="guardarSoat">
@@ -1545,7 +1527,7 @@ async function eliminarKm(item) {
       </form>
     </BaseModal>
 
-    <!-- ================= MODAL KM (1116-1131) ================= -->
+    <!-- Modal de kilometraje -->
     <BaseModal :abierto="modalKm" @cerrar="modalKm = false">
       <h2>{{ formKm.id ? 'Editar Kilometraje' : 'Registrar Kilometraje' }}</h2>
       <form @submit.prevent="guardarKm">
@@ -1578,7 +1560,7 @@ async function eliminarKm(item) {
 </template>
 
 <style scoped>
-/* Original: index.html lineas 150-151. Lo demas sale de base.css. */
+/* Mostrar solo la pestaña activa. */
 .sub-panel {
   display: none;
 }

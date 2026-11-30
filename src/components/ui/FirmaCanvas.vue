@@ -1,9 +1,7 @@
 <script setup>
 import { onMounted, ref, watch } from 'vue'
 
-// Canvas de firma. Reemplaza a initFirma()/capturarFirma()/limpiarFirma()/
-// cargarFirma() del original (muro-publico.html lineas 934-996), que habia que
-// reinicializar a mano cada vez que se abria un modal.
+// Canvas de firma. Se dibuja con el dedo o el mouse y se guarda como imagen.
 //
 // Uso: <FirmaCanvas v-model="form.firma" :alto="120" />
 defineProps({
@@ -35,7 +33,7 @@ function limpiar() {
   modelo.value = ''
 }
 
-// El original solo guardaba la firma si el canvas no estaba en blanco.
+// Guardamos la firma solo si el canvas tiene algo dibujado.
 function capturar() {
   const c = canvas.value
   const pixeles = contexto().getImageData(0, 0, c.width, c.height).data
@@ -68,8 +66,7 @@ onMounted(() => {
   if (modelo.value) pintarImagen(modelo.value)
 })
 
-// Cuando el formulario carga una firma ya guardada (modo edicion) o la borra al
-// abrir un registro nuevo.
+// Muestra la firma guardada al editar y limpia el canvas al abrir un registro nuevo.
 watch(modelo, (valor) => {
   if (!canvas.value) return
   if (valor) pintarImagen(valor)

@@ -1,6 +1,5 @@
-// Accesorios que se pueden seleccionar al asignar o devolver un equipo.
-// Se guardan como string separado por comas para mantener compatibilidad con
-// los registros existentes ("Mouse, Cargador, ...").
+// Accesorios disponibles al asignar o devolver un equipo.
+// Se guardan separados por comas para respetar el formato de los registros actuales.
 export const ACCESORIOS = [
   'Mouse',
   'Teclado',
@@ -13,7 +12,7 @@ export const ACCESORIOS = [
 ]
 
 // Convierte "Mouse, Cargador" en ['Mouse', 'Cargador'] sin duplicados.
-// Tambien acepta punto y coma porque algunos registros viejos lo usaban.
+// También acepta punto y coma, que aparece en registros antiguos.
 export function parseAccesorios(valor) {
   if (!valor) return []
   const vistos = new Set()
@@ -32,7 +31,7 @@ export function parseAccesorios(valor) {
     })
 }
 
-// Vuelve a armar el string que se guarda en Firestore.
+// Vuelve a armar el texto que se guarda en Firestore.
 export function joinAccesorios(lista) {
   return parseAccesorios((lista || []).join(',')).join(', ')
 }

@@ -1,6 +1,6 @@
 <script setup>
-// Selector multiple de accesorios. Guarda un string separado por comas para no
-// cambiar el formato de los documentos existentes.
+// Selección múltiple de accesorios. Guarda el resultado separado por comas
+// para mantener el formato de los registros actuales.
 import { computed, ref } from 'vue'
 import { ACCESORIOS, joinAccesorios, parseAccesorios } from '@/utils/equipos'
 
