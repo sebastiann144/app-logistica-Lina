@@ -56,6 +56,14 @@ function tiempoTranscurrido(p) {
   return `${horas}h ${mins}m`
 }
 
+// Números que se muestran arriba para tener el panorama de un vistazo.
+const resumen = computed(() => ({
+  enUso: prestamosActivos.value.length,
+  pendientes: reservas.value.filter((r) => r.estado !== 'Solicitado').length,
+  devueltos: prestamos.value.filter((p) => p.estado === 'Devuelto').length,
+  atrasados: prestamos.value.filter((p) => estadoPrestamo(p).texto === 'Atrasado').length,
+}))
+
 // Modales
 const modalPrestamo = ref(false)
 const modalReserva = ref(false)
@@ -217,16 +225,67 @@ async function eliminarReserva(r) {
 </script>
 
 <template>
-  <div>
-    <!-- Préstamos en uso -->
-    <div class="card">
-      <h2>En Uso Actualmente</h2>
-      <div v-if="!prestamosActivos.length" class="empty">No hay vehiculos en uso</div>
+  <div class="pc-page">
+    <!-- Encabezado -->
+    <header class="pc-hero">
+      <div>
+        <p class="pc-kicker">Control de carros</p>
+        <h1>Préstamos y reservas</h1>
+        <p class="pc-lead">Lo que está en uso, lo que viene y lo que ya volvió.</p>
+      </div>
+      <div class="pc-hero-actions">
+        <button class="btn btn-outline" @click="abrirModalReserva()">📅 Reservar</button>
+        <button class="btn btn-primary" @click="abrirModalPrestamo()">＋ Registrar préstamo</button>
+      </div>
+    </header>
+
+    <!-- Resumen rápido -->
+    <div class="pc-stats">
+      <article class="pc-stat pc-stat-blue">
+        <span class="pc-stat-icon">🚗</span>
+        <div>
+          <strong>{{ resumen.enUso }}</strong>
+          <span>En uso ahora</span>
+        </div>
+      </article>
+      <article class="pc-stat pc-stat-amber">
+        <span class="pc-stat-icon">📅</span>
+        <div>
+          <strong>{{ resumen.pendientes }}</strong>
+          <span>Reservas pendientes</span>
+        </div>
+      </article>
+      <article class="pc-stat pc-stat-green">
+        <span class="pc-stat-icon">✅</span>
+        <div>
+          <strong>{{ resumen.devueltos }}</strong>
+          <span>Devueltos</span>
+        </div>
+      </article>
+      <article class="pc-stat pc-stat-red">
+        <span class="pc-stat-icon">⏰</span>
+        <div>
+          <strong>{{ resumen.atrasados }}</strong>
+          <span>Pasados de tiempo</span>
+        </div>
+      </article>
+    </div>
+
+    <!-- En uso -->
+    <section class="pc-section">
+      <div class="pc-section-head">
+        <div>
+          <h2>🚙 En uso actualmente</h2>
+          <p>Con registrar la hora de entrada, el préstamo pasa a Devuelto.</p>
+        </div>
+        <span class="pc-count">{{ resumen.enUso }} activos</span>
+      </div>
+      <div v-if="!prestamosActivos.length" class="pc-empty">🚗 No hay vehículos en uso</div>
       <div v-else class="table-wrap">
         <table>
           <thead>
             <tr>
-              <th>Vehiculo</th>
+              <th>Vehículo</th>
               <th>Solicitante</th>
               <th>Salida</th>
               <th>Hora</th>
@@ -239,26 +298,29 @@ async function eliminarReserva(r) {
               <td>{{ p.solicitante }}</td>
               <td>{{ p.fechaSalida }}</td>
               <td>{{ p.horaSalida || '-' }}</td>
-              <td>{{ tiempoTranscurrido(p) }}</td>
+              <td class="pc-time">{{ tiempoTranscurrido(p) }}</td>
             </tr>
           </tbody>
         </table>
       </div>
-    </div>
+    </section>
 
     <!-- Reservas -->
-    <div class="card">
-      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:1rem">
-        <h2 style="margin:0">Reservas</h2>
-        <button class="btn btn-primary btn-sm" @click="abrirModalReserva()">+ Reservar</button>
+    <section class="pc-section">
+      <div class="pc-section-head">
+        <div>
+          <h2>📅 Reservas</h2>
+          <p>Al confirmar una reserva se crea su préstamo automáticamente.</p>
+        </div>
+        <span class="pc-count">{{ resumen.pendientes }} pendientes</span>
       </div>
-      <div v-if="!reservas.length" class="empty">No hay reservas</div>
+      <div v-if="!reservas.length" class="pc-empty">📅 No hay reservas</div>
       <div v-else class="table-wrap">
         <table>
           <thead>
             <tr>
               <th>Solicitante</th>
-              <th>Vehiculo</th>
+              <th>Vehículo</th>
               <th>Fecha</th>
               <th>Hora</th>
               <th>Estado</th>
@@ -279,38 +341,43 @@ async function eliminarReserva(r) {
                   {{ r.estado === 'Solicitado' ? 'Solicitado' : 'Pendiente' }}
                 </span>
               </td>
-              <td v-if="auth.esAdmin" class="actions">
-                <button
-                  v-if="r.estado !== 'Solicitado'"
-                  class="btn btn-sm btn-outline"
-                  style="color:#065f46;border-color:#065f46"
-                  @click="confirmarReserva(r)"
-                >
-                  ✓ Confirmar
-                </button>
-                <button class="btn btn-sm btn-outline" @click="abrirModalReserva(r)">Editar</button>
-                <button class="btn btn-sm btn-danger" @click="eliminarReserva(r)">Eliminar</button>
+              <td v-if="auth.esAdmin">
+                <div class="pc-actions">
+                  <button
+                    v-if="r.estado !== 'Solicitado'"
+                    class="btn btn-sm btn-outline"
+                    style="color:#065f46;border-color:#065f46"
+                    @click="confirmarReserva(r)"
+                  >
+                    ✓ Confirmar
+                  </button>
+                  <button class="btn btn-sm btn-outline" @click="abrirModalReserva(r)">Editar</button>
+                  <button class="btn btn-sm btn-danger" @click="eliminarReserva(r)">Eliminar</button>
+                </div>
               </td>
             </tr>
           </tbody>
         </table>
       </div>
-    </div>
+    </section>
 
-    <!-- Control de préstamos de carros -->
-    <div class="card">
-      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:1rem">
-        <h2 style="margin:0">Control de Prestamo de Carros</h2>
-        <button class="btn btn-primary btn-sm" @click="abrirModalPrestamo()">+ Registrar</button>
+    <!-- Préstamos registrados -->
+    <section class="pc-section">
+      <div class="pc-section-head">
+        <div>
+          <h2>📖 Préstamos registrados</h2>
+          <p>Historial completo de salidas y devoluciones.</p>
+        </div>
+        <span class="pc-count">{{ prestamos.length }} registros</span>
       </div>
-      <div v-if="!prestamos.length" class="empty">No hay prestamos registrados</div>
+      <div v-if="!prestamos.length" class="pc-empty">📖 No hay préstamos registrados</div>
       <div v-else class="table-wrap">
         <table>
           <thead>
             <tr>
               <th>Salida</th>
               <th>Hora</th>
-              <th>Vehiculo</th>
+              <th>Vehículo</th>
               <th>Solicitante</th>
               <th>Entrada</th>
               <th>Hora</th>
@@ -327,23 +394,27 @@ async function eliminarReserva(r) {
               <td>{{ p.fechaEntrada || '-' }}</td>
               <td>{{ p.horaEntrada || '-' }}</td>
               <td>
-                <span class="badge" :class="estadoPrestamo(p).clase">{{ estadoPrestamo(p).texto }}</span>
+                <span class="badge" :class="estadoPrestamo(p).clase">
+                  {{ estadoPrestamo(p).texto }}
+                </span>
               </td>
-              <td class="actions">
-                <button class="btn btn-sm btn-outline" @click="abrirModalPrestamo(p)">Editar</button>
-                <button
-                  v-if="auth.esAdmin"
-                  class="btn btn-sm btn-danger"
-                  @click="eliminarPrestamo(p)"
-                >
-                  Eliminar
-                </button>
+              <td>
+                <div class="pc-actions">
+                  <button class="btn btn-sm btn-outline" @click="abrirModalPrestamo(p)">Editar</button>
+                  <button
+                    v-if="auth.esAdmin"
+                    class="btn btn-sm btn-danger"
+                    @click="eliminarPrestamo(p)"
+                  >
+                    Eliminar
+                  </button>
+                </div>
               </td>
             </tr>
           </tbody>
         </table>
       </div>
-    </div>
+    </section>
 
     <!-- Modal de préstamo -->
     <BaseModal :abierto="modalPrestamo" @cerrar="modalPrestamo = false">
@@ -418,5 +489,187 @@ async function eliminarReserva(r) {
 </template>
 
 <style scoped>
-/* Tarjetas, tablas y botones vienen de base.css; aquí no hace falta más CSS. */
+.pc-page {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.pc-hero {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 1rem;
+  flex-wrap: wrap;
+  padding: 1.2rem 1.4rem;
+  border-radius: 16px;
+  color: #fff;
+  background: linear-gradient(135deg, #0f3460 0%, #1d4ed8 100%);
+  box-shadow: 0 8px 20px rgba(15, 52, 96, 0.18);
+}
+.pc-kicker {
+  margin: 0 0 0.25rem;
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  opacity: 0.75;
+}
+.pc-hero h1 {
+  margin: 0;
+  font-size: 1.45rem;
+}
+.pc-lead {
+  margin: 0.3rem 0 0;
+  font-size: 0.82rem;
+  opacity: 0.85;
+}
+.pc-hero-actions {
+  display: flex;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+.pc-stats {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.75rem;
+}
+.pc-stat {
+  --pc-color: #3b82f6;
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+  padding: 0.85rem;
+  background: #fff;
+  border: 1px solid #e5e7eb;
+  border-left: 4px solid var(--pc-color);
+  border-radius: 12px;
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.04);
+}
+.pc-stat-blue { --pc-color: #3b82f6; }
+.pc-stat-amber { --pc-color: #f59e0b; }
+.pc-stat-green { --pc-color: #10b981; }
+.pc-stat-red { --pc-color: #ef4444; }
+.pc-stat-icon {
+  font-size: 1.35rem;
+  line-height: 1;
+}
+.pc-stat strong {
+  display: block;
+  font-size: 1.35rem;
+  line-height: 1;
+  color: #0f3460;
+}
+.pc-stat span:not(.pc-stat-icon) {
+  font-size: 0.72rem;
+  color: #6b7280;
+}
+
+.pc-section {
+  padding: 1rem;
+  background: #fff;
+  border: 1px solid #e5e7eb;
+  border-radius: 14px;
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04);
+}
+.pc-section-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+  margin-bottom: 0.85rem;
+}
+.pc-section-head h2 {
+  margin: 0;
+  font-size: 1rem;
+  color: #0f3460;
+}
+.pc-section-head p {
+  margin: 0.2rem 0 0;
+  font-size: 0.75rem;
+  color: #6b7280;
+}
+.pc-count {
+  padding: 0.25rem 0.6rem;
+  border-radius: 999px;
+  background: #eff6ff;
+  color: #1d4ed8;
+  font-size: 0.7rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.pc-empty {
+  padding: 1.2rem;
+  text-align: center;
+  border: 1px dashed #cbd5e1;
+  border-radius: 10px;
+  background: #f8fafc;
+  color: #64748b;
+  font-size: 0.85rem;
+}
+.pc-actions {
+  display: flex;
+  gap: 0.4rem;
+  flex-wrap: wrap;
+}
+.pc-time {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: #0f3460;
+}
+
+:deep(table) {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.82rem;
+}
+:deep(th) {
+  padding: 0.55rem 0.6rem;
+  text-align: left;
+  font-size: 0.68rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #64748b;
+  background: #f8fafc;
+  border-bottom: 1px solid #e5e7eb;
+}
+:deep(td) {
+  padding: 0.65rem 0.6rem;
+  border-bottom: 1px solid #f1f5f9;
+}
+:deep(tbody tr:hover) {
+  background: #f8fafc;
+}
+:deep(.badge) {
+  padding: 0.2rem 0.55rem;
+  border-radius: 999px;
+  font-size: 0.7rem;
+  font-weight: 700;
+}
+:deep(.btn-sm) {
+  border-radius: 8px;
+}
+
+@media (max-width: 900px) {
+  .pc-stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 640px) {
+  .pc-hero {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+  .pc-hero-actions {
+    width: 100%;
+  }
+  .pc-hero-actions .btn {
+    flex: 1;
+  }
+  .pc-stats {
+    grid-template-columns: 1fr;
+  }
+}
 </style>

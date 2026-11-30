@@ -275,6 +275,42 @@ function verFirma(dataUrl) {
       </p>
     </div>
 
+    <!-- Recordatorios para quienes llegan al muro sin iniciar sesión. -->
+    <section class="politicas-muro" aria-label="Políticas del área de operaciones">
+      <div class="politicas-head">
+        <div>
+          <p class="politicas-kicker">Antes de usar el muro</p>
+          <h3>📌 Políticas de Operaciones</h3>
+        </div>
+        <span class="politicas-doc">Políticas área Operaciones.docx</span>
+      </div>
+
+      <ul class="politicas-grid">
+        <li><span>1</span> Prepara y registra todo antes del servicio.</li>
+        <li><span>2</span> No saques ni preste elementos sin autorización.</li>
+        <li><span>3</span> Al recibir, revisa cantidad, estado y funcionamiento.</li>
+        <li><span>4</span> Reporta daños, pérdidas o retrasos de inmediato.</li>
+        <li><span>5</span> Cada persona responde por lo que recibe hasta su devolución.</li>
+        <li><span>6</span> Registra la hora de entrada: queda Devuelto automáticamente.</li>
+      </ul>
+
+      <details class="politicas-extra">
+        <summary>Ver principios, prohibiciones y consecuencias</summary>
+        <p>
+          <strong>Principios:</strong> responsabilidad, puntualidad, orden, trabajo en equipo,
+          comunicación efectiva y cuidado de los activos dentro y fuera de las instalaciones.
+        </p>
+        <p>
+          <strong>Prohibido:</strong> prestar sin autorización, sacar sin registro, alterar
+          inventarios, manipular sin capacitación, usar para fines personales u omitir daños.
+        </p>
+        <p>
+          <strong>Si no se cumple:</strong> llamado verbal, llamado escrito, plan de mejora o
+          aplicación del reglamento interno de trabajo.
+        </p>
+      </details>
+    </section>
+
     <div class="muro-grid">
       <!-- Carros -->
       <div class="card" style="margin: 0">
@@ -577,5 +613,93 @@ function verFirma(dataUrl) {
   display: flex;
   gap: 0.5rem;
   flex-wrap: wrap;
+}
+
+.politicas-muro {
+  margin-bottom: 1rem;
+  padding: 1rem 1.1rem;
+  border: 1px solid #fcd34d;
+  border-left: 4px solid #f59e0b;
+  border-radius: 14px;
+  background: #fffbeb;
+}
+.politicas-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+  margin-bottom: 0.75rem;
+}
+.politicas-kicker {
+  margin: 0 0 0.2rem;
+  font-size: 0.66rem;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: #92400e;
+}
+.politicas-head h3 {
+  margin: 0;
+  font-size: 1rem;
+  color: #78350f;
+}
+.politicas-doc {
+  padding: 0.25rem 0.6rem;
+  border-radius: 999px;
+  background: #fef3c7;
+  color: #92400e;
+  font-size: 0.68rem;
+  font-weight: 600;
+}
+.politicas-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.45rem 1rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.politicas-grid li {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.45rem;
+  font-size: 0.78rem;
+  line-height: 1.35;
+  color: #78350f;
+}
+.politicas-grid li span {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.15rem;
+  height: 1.15rem;
+  border-radius: 50%;
+  background: #f59e0b;
+  color: #fff;
+  font-size: 0.65rem;
+  font-weight: 700;
+}
+.politicas-extra {
+  margin-top: 0.75rem;
+  padding-top: 0.6rem;
+  border-top: 1px dashed #fcd34d;
+  font-size: 0.75rem;
+  color: #78350f;
+}
+.politicas-extra summary {
+  cursor: pointer;
+  font-weight: 700;
+  color: #92400e;
+}
+.politicas-extra p {
+  margin: 0.45rem 0 0;
+  line-height: 1.4;
+}
+@media (max-width: 640px) {
+  .politicas-grid {
+    grid-template-columns: 1fr;
+  }
 }
 </style>
