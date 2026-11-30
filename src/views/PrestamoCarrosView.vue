@@ -172,7 +172,7 @@ async function guardarReserva() {
     (r) => r.id !== f.id && r.vehiculo === f.vehiculo && r.fecha === f.fecha,
   )
   if (conflicto) {
-    alert('El vehiculo ya tiene una reserva en esta fecha')
+    alert('El vehículo ya tiene una reserva en esta fecha.')
     return
   }
   const obj = {
@@ -210,7 +210,7 @@ async function confirmarReserva(r) {
 // Eliminar (solo admin)
 async function eliminarPrestamo(p) {
   if (!auth.esAdmin) return
-  if (!confirm('Eliminar prestamo?')) return
+  if (!confirm('¿Eliminar préstamo?')) return
   await eliminar('prestamos', p.id)
   await datos.recargar('prestamos')
 }
@@ -218,7 +218,7 @@ async function eliminarPrestamo(p) {
 async function eliminarReserva(r) {
   // La comprobación mantiene esta acción solo para el admin.
   if (!auth.esAdmin) return
-  if (!confirm('Eliminar reserva?')) return
+  if (!confirm('¿Eliminar reserva?')) return
   await eliminar('reservas', r.id)
   await datos.recargar('reservas')
 }
@@ -276,11 +276,11 @@ async function eliminarReserva(r) {
       <div class="pc-section-head">
         <div>
           <h2>🚙 En uso actualmente</h2>
-          <p>Con registrar la hora de entrada, el préstamo pasa a Devuelto.</p>
+          <p>Al registrar la hora de entrada, el préstamo pasa a Devuelto.</p>
         </div>
         <span class="pc-count">{{ resumen.enUso }} activos</span>
       </div>
-      <div v-if="!prestamosActivos.length" class="pc-empty">🚗 No hay vehículos en uso</div>
+      <div v-if="!prestamosActivos.length" class="pc-empty">🚗 No hay vehículos en uso.</div>
       <div v-else class="table-wrap">
         <table>
           <thead>
@@ -314,7 +314,7 @@ async function eliminarReserva(r) {
         </div>
         <span class="pc-count">{{ resumen.pendientes }} pendientes</span>
       </div>
-      <div v-if="!reservas.length" class="pc-empty">📅 No hay reservas</div>
+      <div v-if="!reservas.length" class="pc-empty">📅 No hay reservas.</div>
       <div v-else class="table-wrap">
         <table>
           <thead>
@@ -370,7 +370,7 @@ async function eliminarReserva(r) {
         </div>
         <span class="pc-count">{{ prestamos.length }} registros</span>
       </div>
-      <div v-if="!prestamos.length" class="pc-empty">📖 No hay préstamos registrados</div>
+      <div v-if="!prestamos.length" class="pc-empty">📖 No hay préstamos registrados.</div>
       <div v-else class="table-wrap">
         <table>
           <thead>
@@ -418,16 +418,16 @@ async function eliminarReserva(r) {
 
     <!-- Modal de préstamo -->
     <BaseModal :abierto="modalPrestamo" @cerrar="modalPrestamo = false">
-      <h2>{{ formPrestamo.id ? 'Editar Prestamo' : 'Registrar Prestamo' }}</h2>
+      <h2>{{ formPrestamo.id ? 'Editar préstamo' : 'Registrar préstamo' }}</h2>
       <p v-if="restauradoPrestamo" class="borrador-aviso">
         Se recuperó el borrador que tenías sin guardar.
       </p>
       <form @submit.prevent="guardarPrestamo">
         <div>
-          <label>Vehiculo</label>
+          <label>Vehículo</label>
           <select v-model="formPrestamo.vehiculo" required>
             <option value="">
-              {{ opcionesVehiculos.length ? 'Seleccione vehiculo' : 'No hay vehiculos' }}
+              {{ opcionesVehiculos.length ? 'Seleccione vehículo' : 'No hay vehículos' }}
             </option>
             <option v-for="v in opcionesVehiculos" :key="v.placa" :value="v.placa">
               {{ v.texto }}
@@ -436,12 +436,12 @@ async function eliminarReserva(r) {
         </div>
         <div><label>Solicitante</label><input v-model="formPrestamo.solicitante" required /></div>
         <div>
-          <label>Fecha Salida</label>
+          <label>Fecha de salida</label>
           <input v-model="formPrestamo.fechaSalida" type="date" required />
         </div>
-        <div><label>Hora Salida</label><input v-model="formPrestamo.horaSalida" type="time" required /></div>
-        <div><label>Fecha Entrada</label><input v-model="formPrestamo.fechaEntrada" type="date" /></div>
-        <div><label>Hora Entrada</label><input v-model="formPrestamo.horaEntrada" type="time" /></div>
+        <div><label>Hora de salida</label><input v-model="formPrestamo.horaSalida" type="time" required /></div>
+        <div><label>Fecha de entrada</label><input v-model="formPrestamo.fechaEntrada" type="date" /></div>
+        <div><label>Hora de entrada</label><input v-model="formPrestamo.horaEntrada" type="time" /></div>
         <div>
           <label>Estado</label>
           <input
@@ -460,17 +460,17 @@ async function eliminarReserva(r) {
 
     <!-- Modal de reserva -->
     <BaseModal :abierto="modalReserva" @cerrar="modalReserva = false">
-      <h2>{{ formReserva.id ? 'Editar Reserva' : 'Registrar Reserva' }}</h2>
+      <h2>{{ formReserva.id ? 'Editar reserva' : 'Registrar reserva' }}</h2>
       <p v-if="restauradoReserva" class="borrador-aviso">
         Se recuperó el borrador que tenías sin guardar.
       </p>
       <form @submit.prevent="guardarReserva">
         <div><label>Solicitante</label><input v-model="formReserva.solicitante" required /></div>
         <div>
-          <label>Vehiculo</label>
+          <label>Vehículo</label>
           <select v-model="formReserva.vehiculo" required>
             <option value="">
-              {{ opcionesVehiculos.length ? 'Seleccione vehiculo' : 'No hay vehiculos' }}
+              {{ opcionesVehiculos.length ? 'Seleccione vehículo' : 'No hay vehículos' }}
             </option>
             <option v-for="v in opcionesVehiculos" :key="v.placa" :value="v.placa">
               {{ v.texto }}

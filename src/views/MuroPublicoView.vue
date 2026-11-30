@@ -19,6 +19,10 @@ const prestamos = computed(() => [...datos.prestamos].reverse())
 const equipos = computed(() => [...datos.equipos].reverse())
 // Una reserva confirmada pasa a estado "Solicitado" y sale de la lista.
 const reservas = computed(() => datos.reservas.filter((r) => r.estado !== 'Solicitado'))
+
+// Números pequeños que se ven en los encabezados de cada tarjeta.
+const carrosEnUso = computed(() => prestamos.value.filter((p) => p.estado !== 'Devuelto').length)
+const equiposPendientes = computed(() => equipos.value.filter((e) => !e.fechaEntrada).length)
 // El visitante debe poder elegir placa. Si el catálogo no cargó del todo,
 // también se toman las placas de reservas y préstamos para que el selector
 // nunca quede vacío.
@@ -34,7 +38,7 @@ const opcionesVehiculos = computed(() => {
     agregar(v.placa, `${v.placa} - ${v.marca || ''} ${v.modelo || ''}`.trim())
   })
   datos.reservas.forEach((r) => agregar(r.vehiculo, `${r.vehiculo} (reserva anterior)`))
-  datos.prestamos.forEach((p) => agregar(p.vehiculo, `${p.vehiculo} (prestamo anterior)`))
+  datos.prestamos.forEach((p) => agregar(p.vehiculo, `${p.vehiculo} (préstamo anterior)`))
 
   return [...porPlaca.values()].sort((a, b) => a.placa.localeCompare(b.placa))
 })
@@ -259,30 +263,23 @@ function verFirma(dataUrl) {
 
 <template>
   <div>
-    <div
-      style="
-        display: flex;
-        flex-direction: column;
-        gap: 0.25rem;
-        margin-bottom: 1.25rem;
-        padding-bottom: 0.75rem;
-        border-bottom: 2px solid #e5e7eb;
-      "
-    >
-      <h2 style="margin: 0; font-size: 1.1rem; color: #0f3460">🌐 Muro Público</h2>
-      <p style="margin: 0; font-size: 0.8rem; color: #9ca3af">
-        Préstamo de carros y equipos · Clase Alpha
-      </p>
-    </div>
+    <header class="muro-hero">
+      <div>
+        <p class="muro-kicker">Clase Alpha · Logística</p>
+        <h1>🌐 Muro público</h1>
+        <p class="muro-lead">Reservas y préstamos visibles para todos.</p>
+      </div>
+      <span class="muro-chip">Vista pública</span>
+    </header>
 
     <!-- Recordatorios para quienes llegan al muro sin iniciar sesión. -->
-    <section class="politicas-muro" aria-label="Políticas del área de operaciones">
+    <section class="politicas-muro" aria-label="Políticas del Área de Operaciones">
       <div class="politicas-head">
         <div>
           <p class="politicas-kicker">Antes de usar el muro</p>
-          <h3>📌 Políticas de Operaciones</h3>
+          <h3>📌 Políticas del Área de Operaciones</h3>
         </div>
-        <span class="politicas-doc">Políticas área Operaciones</span>
+        <span class="politicas-doc">Políticas del Área de Operaciones</span>
       </div>
 
       <ul class="politicas-grid">
@@ -291,7 +288,7 @@ function verFirma(dataUrl) {
         <li><span>3</span> Al recibir, revisa cantidad, estado y funcionamiento.</li>
         <li><span>4</span> Reporta daños, pérdidas o retrasos de inmediato.</li>
         <li><span>5</span> Cada persona responde por lo que recibe hasta su devolución.</li>
-        <li><span>6</span> Registra la hora de entrada: queda Devuelto automáticamente.</li>
+        <li><span>6</span> Registra la hora de entrada: el préstamo queda marcado como Devuelto automáticamente.</li>
       </ul>
 
       <details class="politicas-extra">
@@ -313,30 +310,27 @@ function verFirma(dataUrl) {
 
     <div class="muro-grid">
       <!-- Carros -->
-      <div class="card" style="margin: 0">
+      <section class="muro-card muro-card-carros">
         <div class="reserva-box reserva-box-carros">
           <div class="reserva-head">
-            <span class="reserva-title" style="color: #7d6608">📅 Reservas</span>
-            <button
-              class="btn btn-outline btn-sm"
-              style="font-size: 0.7rem"
-              @click="abrirModalReserva()"
-            >
+            <span class="reserva-title">📅 Reservas</span>
+            <span class="muro-count">{{ reservas.length }}</span>
+            <button class="btn btn-outline btn-sm muro-btn" @click="abrirModalReserva()">
               + Reservar
             </button>
           </div>
-          <div v-if="!reservas.length" class="empty" style="padding: 0.5rem">Sin reservas</div>
+          <div v-if="!reservas.length" class="muro-empty muro-empty-sm">Sin reservas por ahora.</div>
           <div v-for="r in reservas" :key="r.id" class="reserva-item">
             <span>
               <strong>{{ r.solicitante }}</strong> — {{ r.vehiculo }}
-              <span style="color: #6b7280">{{ r.fecha }} {{ r.hora }}</span>
+              <small>{{ r.fecha }} {{ r.hora }}</small>
             </span>
-            <span style="display: flex; gap: 0.3rem; align-items: center">
+            <span class="reserva-actions">
               <span class="badge badge-yellow">Pendiente</span>
               <button
                 v-if="auth.esAdmin"
-                class="btn btn-sm btn-success"
-                style="padding: 0.2rem 0.5rem; font-size: 0.7rem"
+                class="btn btn-sm btn-success muro-icon-btn"
+                title="Confirmar reserva"
                 @click="confirmarReserva(r)"
               >
                 ✓
@@ -345,13 +339,18 @@ function verFirma(dataUrl) {
           </div>
         </div>
 
-        <div class="seccion-head">
-          <h2 style="margin: 0; font-size: 1rem">🚗 Préstamo de Carros</h2>
-          <button class="btn btn-primary btn-sm" @click="abrirModalPrestamo()">+ Registrar</button>
+        <div class="muro-card-head">
+          <div>
+            <h2>🚗 Préstamo de carros</h2>
+            <p>{{ carrosEnUso }} en uso · {{ prestamos.length }} registros</p>
+          </div>
+          <button class="btn btn-primary btn-sm" @click="abrirModalPrestamo()">
+            + Registrar
+          </button>
         </div>
 
-        <div v-if="!prestamos.length" class="empty">No hay préstamos registrados</div>
-        <div v-for="p in prestamos" :key="p.id" class="loan-card">
+        <div v-if="!prestamos.length" class="muro-empty">🚗 No hay préstamos registrados.</div>
+        <article v-for="p in prestamos" :key="p.id" class="loan-card">
           <div class="loan-top">
             <span class="loan-name">{{ p.vehiculo }}</span>
             <span class="badge" :class="p.estado === 'Devuelto' ? 'badge-green' : 'badge-yellow'">
@@ -362,36 +361,37 @@ function verFirma(dataUrl) {
             <span>👤 {{ p.solicitante }}</span>
             <span>📅 {{ p.fechaSalida }}{{ p.horaSalida ? ' ' + p.horaSalida : '' }}</span>
             <span v-if="p.fechaEntrada">✅ {{ p.fechaEntrada }}</span>
-            <span v-else style="color: #dc2626">⏳ Sin devolver</span>
-            <span style="display: flex; gap: 0.3rem">
-              <button class="btn btn-sm btn-outline" style="font-size: 0.65rem; padding: 0.15rem 0.4rem" @click="abrirModalPrestamo(p)">
-                Editar
-              </button>
-              <button
-                v-if="auth.esAdmin"
-                class="btn btn-sm btn-danger"
-                style="font-size: 0.65rem; padding: 0.15rem 0.4rem"
-                @click="eliminarPrestamo(p)"
-              >
-                🗑
-              </button>
-            </span>
+            <span v-else class="loan-pending">⏳ Sin devolver</span>
           </div>
-        </div>
-      </div>
+          <div class="loan-actions">
+            <button class="btn btn-sm btn-outline" @click="abrirModalPrestamo(p)">Editar</button>
+            <button
+              v-if="auth.esAdmin"
+              class="btn btn-sm btn-danger"
+              title="Eliminar préstamo"
+              @click="eliminarPrestamo(p)"
+            >
+              🗑
+            </button>
+          </div>
+        </article>
+      </section>
 
       <!-- Equipos -->
-      <div class="card" style="margin: 0">
-        <div class="seccion-head">
-          <h2 style="margin: 0; font-size: 1rem">📦 Préstamo de Equipos</h2>
+      <section class="muro-card muro-card-equipos">
+        <div class="muro-card-head">
+          <div>
+            <h2>📦 Préstamo de equipos</h2>
+            <p>{{ equiposPendientes }} pendientes · {{ equipos.length }} registros</p>
+          </div>
           <button class="btn btn-primary btn-sm" @click="abrirModalEquipo()">+ Solicitar</button>
         </div>
 
         <!-- Reservas de equipos, el mismo panel de Préstamo Equipos -->
         <ReservasEquiposPanel compacto />
 
-        <div v-if="!equipos.length" class="empty">No hay préstamos de equipos</div>
-        <div v-for="e in equipos" :key="e.id" class="loan-card">
+        <div v-if="!equipos.length" class="muro-empty">📦 No hay préstamos de equipos.</div>
+        <article v-for="e in equipos" :key="e.id" class="loan-card">
           <div class="loan-top">
             <span class="loan-name">{{ e.equipo }}</span>
             <span class="badge" :class="e.fechaEntrada ? 'badge-green' : 'badge-yellow'">
@@ -407,36 +407,34 @@ function verFirma(dataUrl) {
             <span v-if="e.firma">
               ✍️
               <img
+                class="loan-firma"
                 :src="e.firma"
                 alt="Firma"
                 title="Ver firma"
-                style="height: 18px; vertical-align: middle; cursor: pointer"
                 @click="verFirma(e.firma)"
               />
             </span>
             <span v-if="e.fechaEntrada">✅ {{ e.fechaEntrada }}</span>
-            <span v-else style="color: #dc2626">⏳ Pendiente</span>
-            <span style="display: flex; gap: 0.3rem">
-              <button class="btn btn-sm btn-outline" style="font-size: 0.65rem; padding: 0.15rem 0.4rem" @click="abrirModalEquipo(e)">
-                Editar
-              </button>
-              <button
-                v-if="auth.esAdmin"
-                class="btn btn-sm btn-danger"
-                style="font-size: 0.65rem; padding: 0.15rem 0.4rem"
-                @click="eliminarEquipo(e)"
-              >
-                🗑
-              </button>
-            </span>
+            <span v-else class="loan-pending">⏳ Pendiente</span>
           </div>
-        </div>
-      </div>
+          <div class="loan-actions">
+            <button class="btn btn-sm btn-outline" @click="abrirModalEquipo(e)">Editar</button>
+            <button
+              v-if="auth.esAdmin"
+              class="btn btn-sm btn-danger"
+              title="Eliminar préstamo de equipo"
+              @click="eliminarEquipo(e)"
+            >
+              🗑
+            </button>
+          </div>
+        </article>
+      </section>
     </div>
 
     <!-- Modal de préstamo de carro -->
     <BaseModal :abierto="modalPrestamo" @cerrar="modalPrestamo = false">
-      <h2>{{ formPrestamo.id ? 'Editar Préstamo' : 'Registrar Préstamo' }}</h2>
+      <h2>{{ formPrestamo.id ? 'Editar préstamo' : 'Registrar préstamo' }}</h2>
       <p v-if="restauradoPrestamo" class="borrador-aviso">
         Se recuperó el borrador que tenías sin guardar.
       </p>
@@ -468,10 +466,10 @@ function verFirma(dataUrl) {
           </button>
         </div>
         <div><label>Solicitante</label><input v-model="formPrestamo.solicitante" required /></div>
-        <div><label>Fecha Salida</label><input v-model="formPrestamo.fechaSalida" type="date" required /></div>
-        <div><label>Hora Salida</label><input v-model="formPrestamo.horaSalida" type="time" /></div>
-        <div><label>Fecha Entrada</label><input v-model="formPrestamo.fechaEntrada" type="date" /></div>
-        <div><label>Hora Entrada</label><input v-model="formPrestamo.horaEntrada" type="time" /></div>
+        <div><label>Fecha de salida</label><input v-model="formPrestamo.fechaSalida" type="date" required /></div>
+        <div><label>Hora de salida</label><input v-model="formPrestamo.horaSalida" type="time" /></div>
+        <div><label>Fecha de entrada</label><input v-model="formPrestamo.fechaEntrada" type="date" /></div>
+        <div><label>Hora de entrada</label><input v-model="formPrestamo.horaEntrada" type="time" /></div>
         <div>
           <label>Estado</label>
           <input
@@ -490,7 +488,7 @@ function verFirma(dataUrl) {
 
     <!-- Modal de reserva -->
     <BaseModal :abierto="modalReserva" @cerrar="modalReserva = false">
-      <h2>Nueva Reserva</h2>
+      <h2>Nueva reserva</h2>
       <p v-if="restauradoReserva" class="borrador-aviso">
         Se recuperó el borrador que tenías sin guardar.
       </p>
@@ -533,13 +531,13 @@ function verFirma(dataUrl) {
 
     <!-- Modal de préstamo de equipo -->
     <BaseModal :abierto="modalEquipo" @cerrar="modalEquipo = false">
-      <h2>{{ formEquipo.id ? 'Editar Préstamo Equipo' : 'Registrar Préstamo Equipo' }}</h2>
+      <h2>{{ formEquipo.id ? 'Editar préstamo de equipo' : 'Registrar préstamo de equipo' }}</h2>
       <p v-if="restauradoEquipo" class="borrador-aviso">
         Se recuperó el borrador que tenías sin guardar.
       </p>
       <form @submit.prevent="guardarEquipo">
-        <div><label>Fecha Salida</label><input v-model="formEquipo.fechaSalida" type="date" required /></div>
-        <div><label>Quien Entrega</label><input v-model="formEquipo.entrega" required /></div>
+        <div><label>Fecha de salida</label><input v-model="formEquipo.fechaSalida" type="date" required /></div>
+        <div><label>Quién entrega</label><input v-model="formEquipo.entrega" required /></div>
         <div>
           <label>Área</label>
           <select v-model="formEquipo.depto">
@@ -551,7 +549,7 @@ function verFirma(dataUrl) {
         <div><label>Referencia</label><input v-model="formEquipo.ref" /></div>
         <div><label>Cantidad</label><input v-model="formEquipo.cantidad" type="number" min="1" /></div>
         <div><label>Solicitante</label><input v-model="formEquipo.solicitante" required /></div>
-        <div><label>Fecha Entrada</label><input v-model="formEquipo.fechaEntrada" type="date" /></div>
+        <div><label>Fecha de entrada</label><input v-model="formEquipo.fechaEntrada" type="date" /></div>
         <div class="full">
           <label>Firma</label>
           <FirmaCanvas v-model="formEquipo.firma" :alto="100" />
@@ -566,53 +564,221 @@ function verFirma(dataUrl) {
 </template>
 
 <style scoped>
-.muro-grid {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 1rem;
-  align-items: start;
-}
-@media (max-width: 860px) {
-  .muro-grid {
-    grid-template-columns: 1fr;
-  }
-}
-
-.seccion-head {
+.muro-hero {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  margin-bottom: 0.75rem;
+  gap: 1rem;
   flex-wrap: wrap;
+  margin-bottom: 1rem;
+  padding: 1.15rem 1.35rem;
+  border-radius: 16px;
+  color: #fff;
+  background: linear-gradient(135deg, #0f3460 0%, #2563eb 100%);
+  box-shadow: 0 8px 20px rgba(15, 52, 96, 0.18);
+}
+.muro-kicker {
+  margin: 0 0 0.25rem;
+  font-size: 0.66rem;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  opacity: 0.75;
+}
+.muro-hero h1 {
+  margin: 0;
+  font-size: 1.4rem;
+}
+.muro-lead {
+  margin: 0.3rem 0 0;
+  font-size: 0.82rem;
+  opacity: 0.85;
+}
+.muro-chip {
+  padding: 0.28rem 0.65rem;
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.12);
+  font-size: 0.7rem;
+  font-weight: 700;
+}
+
+.muro-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 1rem;
+  align-items: start;
+}
+.muro-card {
+  padding: 1rem;
+  background: #fff;
+  border: 1px solid #e5e7eb;
+  border-radius: 14px;
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04);
+}
+.muro-card-carros {
+  border-top: 3px solid #2563eb;
+}
+.muro-card-equipos {
+  border-top: 3px solid #0d9488;
+}
+.muro-card-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+  margin-bottom: 0.85rem;
+}
+.muro-card-head h2 {
+  margin: 0;
+  font-size: 1rem;
+  color: #0f3460;
+}
+.muro-card-head p {
+  margin: 0.2rem 0 0;
+  font-size: 0.72rem;
+  color: #6b7280;
+}
+.muro-count {
+  padding: 0.2rem 0.55rem;
+  border-radius: 999px;
+  background: #eff6ff;
+  color: #1d4ed8;
+  font-size: 0.68rem;
+  font-weight: 700;
+}
+.muro-btn {
+  font-size: 0.7rem;
+}
+.muro-icon-btn {
+  padding: 0.2rem 0.5rem;
+  font-size: 0.7rem;
+}
+.muro-empty {
+  padding: 1rem;
+  text-align: center;
+  border: 1px dashed #cbd5e1;
+  border-radius: 10px;
+  background: #f8fafc;
+  color: #64748b;
+  font-size: 0.8rem;
+}
+.muro-empty-sm {
+  padding: 0.55rem;
+  font-size: 0.75rem;
+}
+
+.reserva-box {
+  padding: 0.8rem;
+  margin-bottom: 0.9rem;
+  border-radius: 12px;
+}
+.reserva-box-carros {
+  background: #fffbeb;
+  border: 1px solid #fde68a;
+}
+.reserva-head {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  flex-wrap: wrap;
+  margin-bottom: 0.55rem;
+}
+.reserva-title {
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: #92400e;
+}
+.reserva-head .muro-btn {
+  margin-left: auto;
+}
+.reserva-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
   gap: 0.5rem;
+  padding: 0.45rem 0;
+  border-top: 1px solid #fef3c7;
+  font-size: 0.76rem;
+  color: #78350f;
+}
+.reserva-item:first-of-type {
+  border-top: 0;
+}
+.reserva-item small {
+  display: block;
+  margin-top: 0.1rem;
+  color: #a16207;
+  font-size: 0.68rem;
+}
+.reserva-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  flex-shrink: 0;
 }
 
 .loan-card {
+  position: relative;
+  padding: 0.75rem 0.85rem 0.7rem;
+  margin-bottom: 0.55rem;
   background: #f8fafc;
   border: 1px solid #e5e7eb;
-  border-radius: 10px;
-  padding: 0.7rem 0.9rem;
-  margin-bottom: 0.5rem;
+  border-radius: 12px;
+}
+.loan-card::before {
+  content: '';
+  position: absolute;
+  top: 0.65rem;
+  bottom: 0.65rem;
+  left: 0;
+  width: 3px;
+  border-radius: 999px;
+  background: #cbd5e1;
 }
 .loan-top {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  margin-bottom: 0.2rem;
+  gap: 0.4rem;
   flex-wrap: wrap;
-  gap: 0.25rem;
+  margin-bottom: 0.25rem;
+  padding-left: 0.35rem;
 }
 .loan-name {
-  font-weight: 700;
   font-size: 0.85rem;
+  font-weight: 700;
   color: #0f3460;
 }
 .loan-detail {
-  font-size: 0.75rem;
-  color: #6b7280;
   display: flex;
-  gap: 0.5rem;
+  gap: 0.4rem 0.75rem;
   flex-wrap: wrap;
+  padding-left: 0.35rem;
+  font-size: 0.74rem;
+  color: #6b7280;
+}
+.loan-pending {
+  color: #dc2626;
+  font-weight: 600;
+}
+.loan-actions {
+  display: flex;
+  gap: 0.4rem;
+  flex-wrap: wrap;
+  margin-top: 0.5rem;
+  padding-left: 0.35rem;
+}
+.loan-actions .btn {
+  padding: 0.18rem 0.45rem;
+  font-size: 0.68rem;
+}
+.loan-firma {
+  height: 18px;
+  vertical-align: middle;
+  cursor: pointer;
+  border-radius: 4px;
 }
 
 .politicas-muro {
@@ -697,9 +863,30 @@ function verFirma(dataUrl) {
   margin: 0.45rem 0 0;
   line-height: 1.4;
 }
+
+:deep(.badge) {
+  padding: 0.2rem 0.5rem;
+  border-radius: 999px;
+  font-size: 0.66rem;
+  font-weight: 700;
+}
+
+@media (max-width: 860px) {
+  .muro-grid {
+    grid-template-columns: 1fr;
+  }
+}
 @media (max-width: 640px) {
+  .muro-hero {
+    align-items: flex-start;
+    flex-direction: column;
+  }
   .politicas-grid {
     grid-template-columns: 1fr;
+  }
+  .reserva-head .muro-btn {
+    width: 100%;
+    margin-left: 0;
   }
 }
 </style>
