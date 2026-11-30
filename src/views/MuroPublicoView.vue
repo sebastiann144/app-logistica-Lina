@@ -282,7 +282,7 @@ function verFirma(dataUrl) {
           <p class="politicas-kicker">Antes de usar el muro</p>
           <h3>📌 Políticas de Operaciones</h3>
         </div>
-        <span class="politicas-doc">Políticas área Operaciones.docx</span>
+        <span class="politicas-doc">Políticas área Operaciones</span>
       </div>
 
       <ul class="politicas-grid">
