@@ -71,7 +71,7 @@ const restauradoPrestamo = borradorPrestamo.restaurado
 const borradorReserva = useBorrador({
   clave: 'muro:reserva-carro',
   fuente: formReserva,
-  activo: () => modalReserva.value,
+  activo: () => modalReserva.value && !formReserva.value.id,
   alRestaurar: () => {
     modalReserva.value = true
   },
@@ -133,11 +133,25 @@ async function abrirModalPrestamo(item) {
   if (!item) borradorPrestamo.reiniciar()
 }
 
-async function abrirModalReserva() {
+async function abrirModalReserva(item) {
   await asegurarVehiculos()
-  formReserva.value = { solicitante: '', vehiculo: '', fecha: hoy(), hora: ahora() }
+  formReserva.value = item
+    ? {
+        id: item.id,
+        solicitante: item.solicitante || '',
+        vehiculo: item.vehiculo || '',
+        fecha: item.fecha || hoy(),
+        hora: item.hora || ahora(),
+      }
+    : {
+        id: null,
+        solicitante: '',
+        vehiculo: '',
+        fecha: hoy(),
+        hora: ahora(),
+      }
   modalReserva.value = true
-  borradorReserva.reiniciar()
+  if (!item) borradorReserva.reiniciar()
 }
 
 function abrirModalEquipo(item) {
@@ -192,13 +206,14 @@ async function guardarPrestamo() {
 
 async function guardarReserva() {
   const f = formReserva.value
-  await crear('reservas', {
+  const obj = {
     solicitante: f.solicitante,
     vehiculo: f.vehiculo,
     fecha: f.fecha,
     hora: f.hora,
-    estado: 'Pendiente',
-  })
+  }
+  if (f.id) await actualizar('reservas', f.id, obj)
+  else await crear('reservas', { ...obj, estado: 'Pendiente' })
   await datos.recargar('reservas')
   modalReserva.value = false
   borradorReserva.limpiar()
@@ -249,6 +264,14 @@ async function eliminarPrestamo(item) {
   await datos.recargar('prestamos')
 }
 
+async function eliminarReserva(item) {
+  if (!auth.esAdmin) return
+  if (!confirm('¿Eliminar reserva?')) return
+  await eliminar('reservas', item.id)
+  if (formReserva.value.id === item.id) modalReserva.value = false
+  await datos.recargar('reservas')
+}
+
 async function eliminarEquipo(item) {
   if (!auth.esAdmin) return
   if (!confirm('¿Eliminar préstamo de equipo?')) return
@@ -279,7 +302,7 @@ function verFirma(dataUrl) {
           <p class="politicas-kicker">Antes de usar el muro</p>
           <h3>📌 Políticas del Área de Operaciones</h3>
         </div>
-        <span class="politicas-doc">Políticas del Área de Operaciones</span>
+        <span class="politicas-doc">EN REVISIÓN - POR APROBAR</span>
       </div>
 
       <ul class="politicas-grid">
@@ -289,6 +312,8 @@ function verFirma(dataUrl) {
         <li><span>4</span> Reporta daños, pérdidas o retrasos de inmediato.</li>
         <li><span>5</span> Cada persona responde por lo que recibe hasta su devolución.</li>
         <li><span>6</span> Registra la hora de entrada: el préstamo queda marcado como Devuelto automáticamente.</li>
+        <li><span>7</span> Confirma con quien recibe el nombre del elemento y la cantidad antes de entregarlo.</li>
+        <li><span>8</span> Si el elemento cambia de responsable, deja registrado el nuevo nombre.</li>
       </ul>
 
       <details class="politicas-extra">
@@ -334,6 +359,22 @@ function verFirma(dataUrl) {
                 @click="confirmarReserva(r)"
               >
                 ✓
+              </button>
+              <button
+                v-if="auth.esAdmin"
+                class="btn btn-sm btn-outline muro-reserva-btn"
+                title="Editar reserva"
+                @click="abrirModalReserva(r)"
+              >
+                Editar
+              </button>
+              <button
+                v-if="auth.esAdmin"
+                class="btn btn-sm btn-danger muro-icon-btn"
+                title="Eliminar reserva"
+                @click="eliminarReserva(r)"
+              >
+                🗑
               </button>
             </span>
           </div>
@@ -488,7 +529,7 @@ function verFirma(dataUrl) {
 
     <!-- Modal de reserva -->
     <BaseModal :abierto="modalReserva" @cerrar="modalReserva = false">
-      <h2>Nueva reserva</h2>
+      <h2>{{ formReserva.id ? 'Editar reserva' : 'Nueva reserva' }}</h2>
       <p v-if="restauradoReserva" class="borrador-aviso">
         Se recuperó el borrador que tenías sin guardar.
       </p>
@@ -524,7 +565,9 @@ function verFirma(dataUrl) {
         <div><label>Hora</label><input v-model="formReserva.hora" type="time" required /></div>
         <div class="full" style="display: flex; gap: 0.5rem; justify-content: flex-end; margin-top: 0.3rem">
           <button type="button" class="btn btn-outline" @click="modalReserva = false">Cancelar</button>
-          <button type="submit" class="btn btn-primary">Solicitar</button>
+          <button type="submit" class="btn btn-primary">
+            {{ formReserva.id ? 'Guardar cambios' : 'Solicitar' }}
+          </button>
         </div>
       </form>
     </BaseModal>
@@ -655,6 +698,10 @@ function verFirma(dataUrl) {
   padding: 0.2rem 0.5rem;
   font-size: 0.7rem;
 }
+.muro-reserva-btn {
+  padding: 0.2rem 0.5rem;
+  font-size: 0.68rem;
+}
 .muro-empty {
   padding: 1rem;
   text-align: center;
@@ -698,6 +745,7 @@ function verFirma(dataUrl) {
   justify-content: space-between;
   align-items: flex-start;
   gap: 0.5rem;
+  flex-wrap: wrap;
   padding: 0.45rem 0;
   border-top: 1px solid #fef3c7;
   font-size: 0.76rem;
@@ -715,7 +763,9 @@ function verFirma(dataUrl) {
 .reserva-actions {
   display: flex;
   align-items: center;
+  justify-content: flex-end;
   gap: 0.35rem;
+  flex-wrap: wrap;
   flex-shrink: 0;
 }
 
@@ -812,11 +862,14 @@ function verFirma(dataUrl) {
 }
 .politicas-doc {
   padding: 0.25rem 0.6rem;
+  border: 1px solid #f59e0b;
   border-radius: 999px;
   background: #fef3c7;
   color: #92400e;
-  font-size: 0.68rem;
-  font-weight: 600;
+  font-size: 0.66rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-align: center;
 }
 .politicas-grid {
   display: grid;
