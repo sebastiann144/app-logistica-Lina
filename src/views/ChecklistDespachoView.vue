@@ -681,7 +681,7 @@ onBeforeUnmount(() => {
       <!-- Hoja -->
       <template v-if="vista === 'ruta'">
         <div class="toolbar">
-          <button type="button" class="btn" @click="reiniciarRuta">＋ Hoja en blanco</button>
+          <button type="button" class="btn" @click="reiniciarRuta">+ Hoja en blanco</button>
           <button type="button" class="btn" :disabled="guardando" @click="guardarParcial">
             {{ guardando ? 'Guardando…' : '💾 Guardar' }}
           </button>
@@ -760,7 +760,7 @@ onBeforeUnmount(() => {
               <h2>Paradas del servicio</h2>
               <p>Máximo recomendado: 4. Se permite más solo como excepción.</p>
             </div>
-            <button type="button" class="btn" @click="agregarParada">＋ Agregar parada</button>
+            <button type="button" class="btn" @click="agregarParada">+ Agregar parada</button>
           </div>
 
           <div v-if="ruta.paradas.length > 4" class="aviso-excepcion">

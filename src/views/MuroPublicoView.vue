@@ -1,18 +1,21 @@
 <script setup>
 // Muro público: reservas y préstamos de carros y equipos a la vista de todos.
 import { computed, ref } from 'vue'
+import AvisoToast from '@/components/ui/AvisoToast.vue'
 import BaseModal from '@/components/ui/BaseModal.vue'
 import FirmaCanvas from '@/components/ui/FirmaCanvas.vue'
 import ReservasEquiposPanel from '@/components/equipos/ReservasEquiposPanel.vue'
 import { actualizar, crear, eliminar } from '@/services/firestore'
 import { useAuthStore } from '@/stores/auth'
 import { useDatosStore } from '@/stores/datos'
+import { useAviso } from '@/composables/useAviso'
 import { useBorrador } from '@/composables/useBorrador'
 import { AREAS, etiquetaArea } from '@/utils/areas'
 import { ahora, hoy } from '@/utils/fechas'
 
 const auth = useAuthStore()
 const datos = useDatosStore()
+const { aviso, mostrar } = useAviso()
 
 // Lo último registrado se muestra primero.
 const prestamos = computed(() => [...datos.prestamos].reverse())
@@ -52,6 +55,7 @@ const estadoFormPrestamo = computed(() => (formPrestamo.value.horaEntrada ? 'Dev
 const modalPrestamo = ref(false)
 const modalReserva = ref(false)
 const modalEquipo = ref(false)
+const guardando = ref(false)
 
 const formPrestamo = ref({})
 const formReserva = ref({})
@@ -197,11 +201,17 @@ async function guardarPrestamo() {
     estado: estadoFormPrestamo.value,
     obs: f.obs,
   }
-  if (f.id) await actualizar('prestamos', f.id, obj)
-  else await crear('prestamos', obj)
-  await datos.recargar('prestamos')
-  modalPrestamo.value = false
-  borradorPrestamo.limpiar()
+  guardando.value = true
+  try {
+    if (f.id) await actualizar('prestamos', f.id, obj)
+    else await crear('prestamos', obj)
+    await datos.recargar('prestamos')
+    modalPrestamo.value = false
+    borradorPrestamo.limpiar()
+    mostrar(f.id ? 'Préstamo actualizado.' : 'Préstamo registrado.')
+  } finally {
+    guardando.value = false
+  }
 }
 
 async function guardarReserva() {
@@ -212,11 +222,17 @@ async function guardarReserva() {
     fecha: f.fecha,
     hora: f.hora,
   }
-  if (f.id) await actualizar('reservas', f.id, obj)
-  else await crear('reservas', { ...obj, estado: 'Pendiente' })
-  await datos.recargar('reservas')
-  modalReserva.value = false
-  borradorReserva.limpiar()
+  guardando.value = true
+  try {
+    if (f.id) await actualizar('reservas', f.id, obj)
+    else await crear('reservas', { ...obj, estado: 'Pendiente' })
+    await datos.recargar('reservas')
+    modalReserva.value = false
+    borradorReserva.limpiar()
+    mostrar(f.id ? 'Reserva actualizada.' : 'Reserva creada.')
+  } finally {
+    guardando.value = false
+  }
 }
 
 async function guardarEquipo() {
@@ -232,11 +248,17 @@ async function guardarEquipo() {
     fechaEntrada: f.fechaEntrada || null,
     firma: f.firma || null,
   }
-  if (f.id) await actualizar('equipos', f.id, obj)
-  else await crear('equipos', obj)
-  await datos.recargar('equipos')
-  modalEquipo.value = false
-  borradorEquipo.limpiar()
+  guardando.value = true
+  try {
+    if (f.id) await actualizar('equipos', f.id, obj)
+    else await crear('equipos', obj)
+    await datos.recargar('equipos')
+    modalEquipo.value = false
+    borradorEquipo.limpiar()
+    mostrar(f.id ? 'Préstamo de equipo actualizado.' : 'Préstamo de equipo registrado.')
+  } finally {
+    guardando.value = false
+  }
 }
 
 // Confirmar reservas (solo admin): genera el préstamo automático
@@ -254,6 +276,7 @@ async function confirmarReserva(r) {
     obs: 'Generado desde reserva',
   })
   await datos.recargarVarias(['reservas', 'prestamos'])
+  mostrar('Reserva confirmada. Préstamo creado.')
 }
 
 // Eliminar (solo admin)
@@ -262,6 +285,7 @@ async function eliminarPrestamo(item) {
   if (!confirm('¿Eliminar préstamo?')) return
   await eliminar('prestamos', item.id)
   await datos.recargar('prestamos')
+  mostrar('Préstamo eliminado.')
 }
 
 async function eliminarReserva(item) {
@@ -270,6 +294,7 @@ async function eliminarReserva(item) {
   await eliminar('reservas', item.id)
   if (formReserva.value.id === item.id) modalReserva.value = false
   await datos.recargar('reservas')
+  mostrar('Reserva eliminada.')
 }
 
 async function eliminarEquipo(item) {
@@ -277,6 +302,7 @@ async function eliminarEquipo(item) {
   if (!confirm('¿Eliminar préstamo de equipo?')) return
   await eliminar('equipos', item.id)
   await datos.recargar('equipos')
+  mostrar('Préstamo de equipo eliminado.')
 }
 
 function verFirma(dataUrl) {
@@ -286,6 +312,8 @@ function verFirma(dataUrl) {
 
 <template>
   <div>
+    <AvisoToast :mensaje="aviso" />
+
     <header class="muro-hero">
       <div>
         <p class="muro-kicker">Clase Alpha · Logística</p>
@@ -522,7 +550,9 @@ function verFirma(dataUrl) {
         <div class="full"><label>Observaciones</label><textarea v-model="formPrestamo.obs" rows="2" /></div>
         <div class="full" style="display: flex; gap: 0.5rem; justify-content: flex-end; margin-top: 0.3rem">
           <button type="button" class="btn btn-outline" @click="modalPrestamo = false">Cancelar</button>
-          <button type="submit" class="btn btn-primary">Guardar</button>
+          <button type="submit" class="btn btn-primary" :disabled="guardando">
+            {{ guardando ? 'Guardando…' : 'Guardar' }}
+          </button>
         </div>
       </form>
     </BaseModal>
@@ -565,8 +595,8 @@ function verFirma(dataUrl) {
         <div><label>Hora</label><input v-model="formReserva.hora" type="time" required /></div>
         <div class="full" style="display: flex; gap: 0.5rem; justify-content: flex-end; margin-top: 0.3rem">
           <button type="button" class="btn btn-outline" @click="modalReserva = false">Cancelar</button>
-          <button type="submit" class="btn btn-primary">
-            {{ formReserva.id ? 'Guardar cambios' : 'Solicitar' }}
+          <button type="submit" class="btn btn-primary" :disabled="guardando">
+            {{ guardando ? 'Guardando…' : formReserva.id ? 'Guardar cambios' : 'Solicitar' }}
           </button>
         </div>
       </form>
@@ -599,7 +629,9 @@ function verFirma(dataUrl) {
         </div>
         <div class="full" style="display: flex; gap: 0.5rem; justify-content: flex-end; margin-top: 0.3rem">
           <button type="button" class="btn btn-outline" @click="modalEquipo = false">Cancelar</button>
-          <button type="submit" class="btn btn-primary">Guardar</button>
+          <button type="submit" class="btn btn-primary" :disabled="guardando">
+            {{ guardando ? 'Guardando…' : 'Guardar' }}
+          </button>
         </div>
       </form>
     </BaseModal>
@@ -861,6 +893,9 @@ function verFirma(dataUrl) {
   color: #78350f;
 }
 .politicas-doc {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
   padding: 0.25rem 0.6rem;
   border: 1px solid #f59e0b;
   border-radius: 999px;
@@ -869,7 +904,14 @@ function verFirma(dataUrl) {
   font-size: 0.66rem;
   font-weight: 700;
   letter-spacing: 0.04em;
-  text-align: center;
+}
+.politicas-doc::before {
+  content: '';
+  flex: 0 0 auto;
+  width: 0.45rem;
+  height: 0.45rem;
+  border-radius: 50%;
+  background: #d97706;
 }
 .politicas-grid {
   display: grid;

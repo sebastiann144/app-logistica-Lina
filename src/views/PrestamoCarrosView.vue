@@ -3,17 +3,20 @@
 // La hora de entrada marca el préstamo como Devuelto; el filtro por vehículo
 // también se aplica en estas tablas.
 import { computed, ref } from 'vue'
+import AvisoToast from '@/components/ui/AvisoToast.vue'
 import BaseModal from '@/components/ui/BaseModal.vue'
 import { actualizar, crear, eliminar } from '@/services/firestore'
 import { useAuthStore } from '@/stores/auth'
 import { useDatosStore } from '@/stores/datos'
 import { useFiltroStore } from '@/stores/filtro'
+import { useAviso } from '@/composables/useAviso'
 import { useBorrador } from '@/composables/useBorrador'
 import { ahora, hoy } from '@/utils/fechas'
 
 const auth = useAuthStore()
 const datos = useDatosStore()
 const filtro = useFiltroStore()
+const { aviso, mostrar } = useAviso()
 
 // Lo último registrado se muestra primero. El filtro global por vehículo
 // también se aplica aquí.
@@ -67,6 +70,7 @@ const resumen = computed(() => ({
 // Modales
 const modalPrestamo = ref(false)
 const modalReserva = ref(false)
+const guardando = ref(false)
 
 const formPrestamo = ref({})
 const formReserva = ref({})
@@ -157,11 +161,17 @@ async function guardarPrestamo() {
     estado: estadoFormPrestamo.value,
     obs: f.obs,
   }
-  if (f.id) await actualizar('prestamos', f.id, obj)
-  else await crear('prestamos', obj)
-  await datos.recargar('prestamos')
-  modalPrestamo.value = false
-  borradorPrestamo.limpiar()
+  guardando.value = true
+  try {
+    if (f.id) await actualizar('prestamos', f.id, obj)
+    else await crear('prestamos', obj)
+    await datos.recargar('prestamos')
+    modalPrestamo.value = false
+    borradorPrestamo.limpiar()
+    mostrar(f.id ? 'Préstamo actualizado.' : 'Préstamo registrado.')
+  } finally {
+    guardando.value = false
+  }
 }
 
 async function guardarReserva() {
@@ -183,11 +193,17 @@ async function guardarReserva() {
     // Al editar, la reserva también vuelve a quedar pendiente.
     estado: 'Pendiente',
   }
-  if (f.id) await actualizar('reservas', f.id, obj)
-  else await crear('reservas', obj)
-  await datos.recargar('reservas')
-  modalReserva.value = false
-  borradorReserva.limpiar()
+  guardando.value = true
+  try {
+    if (f.id) await actualizar('reservas', f.id, obj)
+    else await crear('reservas', obj)
+    await datos.recargar('reservas')
+    modalReserva.value = false
+    borradorReserva.limpiar()
+    mostrar(f.id ? 'Reserva actualizada.' : 'Reserva creada.')
+  } finally {
+    guardando.value = false
+  }
 }
 
 // Confirmar reserva (solo admin): genera el préstamo automático.
@@ -205,6 +221,7 @@ async function confirmarReserva(r) {
     obs: 'Generado desde reserva',
   })
   await datos.recargarVarias(['reservas', 'prestamos'])
+  mostrar('Reserva confirmada. Préstamo creado.')
 }
 
 // Eliminar (solo admin)
@@ -213,6 +230,7 @@ async function eliminarPrestamo(p) {
   if (!confirm('¿Eliminar préstamo?')) return
   await eliminar('prestamos', p.id)
   await datos.recargar('prestamos')
+  mostrar('Préstamo eliminado.')
 }
 
 async function eliminarReserva(r) {
@@ -221,11 +239,14 @@ async function eliminarReserva(r) {
   if (!confirm('¿Eliminar reserva?')) return
   await eliminar('reservas', r.id)
   await datos.recargar('reservas')
+  mostrar('Reserva eliminada.')
 }
 </script>
 
 <template>
   <div class="pc-page">
+    <AvisoToast :mensaje="aviso" />
+
     <!-- Encabezado -->
     <header class="pc-hero">
       <div>
@@ -235,7 +256,7 @@ async function eliminarReserva(r) {
       </div>
       <div class="pc-hero-actions">
         <button class="btn btn-outline" @click="abrirModalReserva()">📅 Reservar</button>
-        <button class="btn btn-primary" @click="abrirModalPrestamo()">＋ Registrar préstamo</button>
+        <button class="btn btn-primary" @click="abrirModalPrestamo()">+ Registrar préstamo</button>
       </div>
     </header>
 
@@ -266,7 +287,7 @@ async function eliminarReserva(r) {
         <span class="pc-stat-icon">⏰</span>
         <div>
           <strong>{{ resumen.atrasados }}</strong>
-          <span>Pasados de tiempo</span>
+          <span>Atrasados</span>
         </div>
       </article>
     </div>
@@ -453,7 +474,9 @@ async function eliminarReserva(r) {
         <div class="full"><label>Observaciones</label><textarea v-model="formPrestamo.obs" rows="2"></textarea></div>
         <div class="full" style="display:flex;gap:.5rem;justify-content:flex-end;margin-top:.5rem">
           <button type="button" class="btn btn-outline" @click="modalPrestamo = false">Cancelar</button>
-          <button type="submit" class="btn btn-primary">Guardar</button>
+          <button type="submit" class="btn btn-primary" :disabled="guardando">
+            {{ guardando ? 'Guardando…' : 'Guardar' }}
+          </button>
         </div>
       </form>
     </BaseModal>
@@ -481,7 +504,9 @@ async function eliminarReserva(r) {
         <div><label>Hora</label><input v-model="formReserva.hora" type="time" required /></div>
         <div class="full" style="display:flex;gap:.5rem;justify-content:flex-end;margin-top:.5rem">
           <button type="button" class="btn btn-outline" @click="modalReserva = false">Cancelar</button>
-          <button type="submit" class="btn btn-primary">Guardar</button>
+          <button type="submit" class="btn btn-primary" :disabled="guardando">
+            {{ guardando ? 'Guardando…' : 'Guardar' }}
+          </button>
         </div>
       </form>
     </BaseModal>
