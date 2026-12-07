@@ -1,9 +1,32 @@
 // Calcula las alertas del Inicio y el número que se muestra en el menú.
 // Así la vista y el menú cuentan exactamente lo mismo.
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 import { useDatosStore } from '@/stores/datos'
 import { useFiltroStore } from '@/stores/filtro'
 import { diffDias, hoy } from '@/utils/fechas'
+
+const ALERTAS_OCULTAS_KEY = 'clase-alpha-alertas-ocultas'
+
+// La lista vive fuera de la función para que Inicio, el menú lateral y el menú
+// del celular compartan las mismas alertas ocultas.
+const alertasOcultas = ref(leerAlertasOcultas())
+
+function leerAlertasOcultas() {
+  try {
+    const guardadas = JSON.parse(localStorage.getItem(ALERTAS_OCULTAS_KEY) || '[]')
+    return new Set(Array.isArray(guardadas) ? guardadas : [])
+  } catch {
+    return new Set()
+  }
+}
+
+function guardarAlertasOcultas() {
+  try {
+    localStorage.setItem(ALERTAS_OCULTAS_KEY, JSON.stringify([...alertasOcultas.value]))
+  } catch {
+    // Si el navegador bloquea el almacenamiento, sigue funcionando en esta sesión.
+  }
+}
 
 export function useAlertas() {
   const datos = useDatosStore()
@@ -20,13 +43,16 @@ export function useAlertas() {
     const hoyDate = new Date()
     const categorias = []
 
-    function addAlerta(cat, icon, color, msg, tipo) {
+    function addAlerta(cat, icon, color, msg, tipo, origen) {
       let grupo = categorias.find((g) => g.cat === cat)
       if (!grupo) {
         grupo = { cat, icon, color, items: [] }
         categorias.push(grupo)
       }
-      grupo.items.push({ msg, tipo })
+      // La clave identifica la alerta aunque cambie el texto de días restantes.
+      // El tipo incluido permite que una alerta oculta vuelva si pasa a crítica.
+      const key = `${tipo}|${origen || `${cat}|${msg}`}`
+      grupo.items.push({ msg, tipo, key })
     }
 
     // Mantenimientos
@@ -38,6 +64,7 @@ export function useAlertas() {
           '#dc2626',
           `${m.vehiculo} — ${m.tipo} vencido el ${m.proxFecha}`,
           'danger',
+          `mantenimiento-fecha-${m.id || m.vehiculo}-${m.proxFecha}`,
         )
       } else if (m.proxFecha) {
         const dias = diffDias(hoy(), m.proxFecha)
@@ -48,6 +75,7 @@ export function useAlertas() {
             '#f59e0b',
             `${m.vehiculo} — ${m.tipo} vence en ${Math.abs(dias)} días (${m.proxFecha})`,
             'warning',
+            `mantenimiento-fecha-${m.id || m.vehiculo}-${m.proxFecha}`,
           )
         }
       }
@@ -62,6 +90,7 @@ export function useAlertas() {
             '#dc2626',
             `${m.vehiculo} — ${m.tipo} excedió km (${ultKm.km}/${ultKm.proxKm})`,
             'danger',
+            `mantenimiento-km-${m.id || m.vehiculo}-${ultKm.proxKm}`,
           )
         }
       }
@@ -70,7 +99,14 @@ export function useAlertas() {
     // Revisión de gas
     filtro.filtrar(datos.revisionGas).forEach((r) => {
       if (new Date(r.vence) <= hoyDate) {
-        addAlerta('Revisión Gas', '⛽', '#dc2626', `${r.vehiculo} vencida el ${r.vence}`, 'danger')
+        addAlerta(
+          'Revisión Gas',
+          '⛽',
+          '#dc2626',
+          `${r.vehiculo} vencida el ${r.vence}`,
+          'danger',
+          `revision-gas-${r.id || r.vehiculo}-${r.vence}`,
+        )
       } else {
         const dias = diffDias(hoy(), r.vence)
         if (dias >= -30 && dias < 0) {
@@ -80,6 +116,7 @@ export function useAlertas() {
             '#f59e0b',
             `${r.vehiculo} vence en ${Math.abs(dias)} días (${r.vence})`,
             'warning',
+            `revision-gas-${r.id || r.vehiculo}-${r.vence}`,
           )
         }
       }
@@ -92,7 +129,14 @@ export function useAlertas() {
         .map((f) => ({ f, v: l[f] }))
       if (bajos.length) {
         bajos.forEach((b) => {
-          addAlerta('Revisión Aceite', '🛢️', '#f59e0b', `${l.vehiculo} — ${b.f} en ${b.v}`, 'warning')
+          addAlerta(
+            'Revisión Aceite',
+            '🛢️',
+            '#f59e0b',
+            `${l.vehiculo} — ${b.f} en ${b.v}`,
+            'warning',
+            `liquido-${l.id || l.vehiculo}-${b.f}-${b.v}`,
+          )
         })
       }
     })
@@ -111,6 +155,7 @@ export function useAlertas() {
             '#dc2626',
             `${p.vehiculo} — ${p.solicitante} lleva ${Math.floor(horas)}h sin devolver`,
             'danger',
+            `prestamo-carro-${p.id || `${p.vehiculo}-${p.solicitante}`}`,
           )
         } else if (horas > 12) {
           addAlerta(
@@ -119,6 +164,7 @@ export function useAlertas() {
             '#f59e0b',
             `${p.vehiculo} — ${p.solicitante} lleva ${Math.floor(horas)}h en uso`,
             'warning',
+            `prestamo-carro-${p.id || `${p.vehiculo}-${p.solicitante}`}`,
           )
         }
       })
@@ -132,6 +178,7 @@ export function useAlertas() {
           '#dc2626',
           `${p.vehiculo} — ${p.municipio} vencido el ${p.fin}`,
           'danger',
+          `permiso-${p.id || p.vehiculo}-${p.fin}`,
         )
       } else {
         const dias = diffDias(hoy(), p.fin)
@@ -142,6 +189,7 @@ export function useAlertas() {
             '#f59e0b',
             `${p.vehiculo} — Próximo a vencer (${dias} días - ${p.fin})`,
             'warning',
+            `permiso-${p.id || p.vehiculo}-${p.fin}`,
           )
         }
       }
@@ -158,6 +206,7 @@ export function useAlertas() {
             '#dc2626',
             `${e.equipo} — ${e.solicitante} lleva ${dias} días sin devolver`,
             'danger',
+            `equipo-${e.id || e.equipo}-${e.fechaSalida}`,
           )
         else if (dias > 3)
           addAlerta(
@@ -166,6 +215,7 @@ export function useAlertas() {
             '#f59e0b',
             `${e.equipo} — ${e.solicitante} lleva ${dias} días sin devolver`,
             'warning',
+            `equipo-${e.id || e.equipo}-${e.fechaSalida}`,
           )
       }
     })
@@ -175,7 +225,14 @@ export function useAlertas() {
       const vence = new Date(s.vence)
       const ahoraDate = new Date()
       if (vence < ahoraDate) {
-        addAlerta('SOAT', '🪪', '#dc2626', `${s.vehiculo} — Vencido el ${s.vence}`, 'danger')
+        addAlerta(
+          'SOAT',
+          '🪪',
+          '#dc2626',
+          `${s.vehiculo} — Vencido el ${s.vence}`,
+          'danger',
+          `soat-${s.id || s.vehiculo}-${s.vence}`,
+        )
       } else {
         const dias = diffDias(hoy(), s.vence)
         if (dias >= 0 && dias <= 30) {
@@ -185,6 +242,7 @@ export function useAlertas() {
             '#f59e0b',
             `${s.vehiculo} — Próximo a vencer (${dias} días - ${s.vence})`,
             'warning',
+            `soat-${s.id || s.vehiculo}-${s.vence}`,
           )
         }
       }
@@ -208,6 +266,7 @@ export function useAlertas() {
           '#dc2626',
           `${k.vehiculo} alcanzó ${k.km.toLocaleString()} km — Meta ${proxMeta.toLocaleString()}`,
           'danger',
+          `kilometraje-${k.id || k.vehiculo}-${proxMeta}`,
         )
       } else if (diff <= 1000) {
         addAlerta(
@@ -216,6 +275,7 @@ export function useAlertas() {
           '#f59e0b',
           `${k.vehiculo} próximo a ${proxMeta.toLocaleString()} km (${diff} km restantes)`,
           'warning',
+          `kilometraje-${k.id || k.vehiculo}-${proxMeta}`,
         )
       }
       // Vencimiento personalizado
@@ -228,6 +288,7 @@ export function useAlertas() {
             '#dc2626',
             `${k.vehiculo} — vencimiento alcanzado (${k.alertaKm.toLocaleString()} km)`,
             'danger',
+            `kilometraje-venc-${k.id || k.vehiculo}-${k.alertaKm}`,
           )
         } else if (diffV <= 1000) {
           addAlerta(
@@ -236,6 +297,7 @@ export function useAlertas() {
             '#f59e0b',
             `${k.vehiculo} — próximo vencimiento en ${diffV} km`,
             'warning',
+            `kilometraje-venc-${k.id || k.vehiculo}-${k.alertaKm}`,
           )
         }
       }
@@ -251,16 +313,24 @@ export function useAlertas() {
           '#f59e0b',
           `${conjunto || 'Hoja sin conjunto'} — hoja del ${r.fecha} sigue ${r.estado || 'abierta'}`,
           'warning',
+          `checklist-${r.id || r.fecha}`,
         )
       }
     })
 
-    // Total de críticas y próximas a vencer por categoría.
-    return categorias.map((g) => ({
-      ...g,
-      danger: g.items.filter((i) => i.tipo === 'danger').length,
-      warning: g.items.filter((i) => i.tipo === 'warning').length,
-    }))
+    // Se quitan las alertas que la administradora ya ocultó. Si una alerta
+    // cambia de tipo (por ejemplo, de próxima a crítica), vuelve a aparecer.
+    return categorias
+      .map((g) => {
+        const items = g.items.filter((i) => !alertasOcultas.value.has(i.key))
+        return {
+          ...g,
+          items,
+          danger: items.filter((i) => i.tipo === 'danger').length,
+          warning: items.filter((i) => i.tipo === 'warning').length,
+        }
+      })
+      .filter((g) => g.items.length)
   })
 
   // Número total de alertas que se ven en Inicio.
@@ -268,5 +338,35 @@ export function useAlertas() {
     categoriasAlertas.value.reduce((total, grupo) => total + grupo.items.length, 0),
   )
 
-  return { reservasPendientes, categoriasAlertas, totalAlertas }
+  const hayOcultas = computed(() => alertasOcultas.value.size > 0)
+
+  function ocultarAlerta(key) {
+    if (!key) return
+    alertasOcultas.value = new Set([...alertasOcultas.value, key])
+    guardarAlertasOcultas()
+  }
+
+  // Oculta las alertas que están visibles en este momento.
+  function limpiarAlertas() {
+    const keys = categoriasAlertas.value.flatMap((grupo) => grupo.items.map((item) => item.key))
+    if (!keys.length) return
+    alertasOcultas.value = new Set([...alertasOcultas.value, ...keys])
+    guardarAlertasOcultas()
+  }
+
+  // Devuelve todas las alertas ocultas a la lista.
+  function restaurarAlertas() {
+    alertasOcultas.value = new Set()
+    guardarAlertasOcultas()
+  }
+
+  return {
+    reservasPendientes,
+    categoriasAlertas,
+    totalAlertas,
+    hayOcultas,
+    ocultarAlerta,
+    limpiarAlertas,
+    restaurarAlertas,
+  }
 }
