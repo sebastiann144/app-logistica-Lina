@@ -211,7 +211,7 @@ const alertas = computed(() => {
       })
     } else {
       const dias = diffDias(hoy(), p.fin)
-      if (dias >= 0 && dias <= 15) {
+      if (dias >= 0 && dias <= 30) {
         out.push({
           msg: `Pico y Placa: ${p.vehiculo} - ${p.municipio} próximo a vencer (${dias} días - ${p.fin})`,
           tipo: 'warning',
@@ -344,7 +344,7 @@ function estadoPermiso(p) {
   const vence = new Date(p.fin)
   const diff = diffDias(hoy(), p.fin)
   if (vence < new Date()) return { texto: 'Vencido', clase: 'badge-gray' }
-  if (diff >= -15) return { texto: 'Por vencer', clase: 'badge-yellow' }
+  if (diff >= -30) return { texto: 'Por vencer', clase: 'badge-yellow' }
   return { texto: 'Vigente', clase: 'badge-green' }
 }
 
