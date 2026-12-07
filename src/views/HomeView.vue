@@ -2,15 +2,19 @@
 // Panel de monitoreo: reservas pendientes y alertas operativas.
 // El admin confirma las reservas; las alertas se agrupan por categoría.
 // El filtro global por vehículo también se aplica aquí.
-import { computed } from 'vue'
+import { computed, onMounted, ref } from 'vue'
+import AvisoToast from '@/components/ui/AvisoToast.vue'
+import BaseModal from '@/components/ui/BaseModal.vue'
 import { useAlertas } from '@/composables/useAlertas'
-import { actualizar, crear } from '@/services/firestore'
+import { useAviso } from '@/composables/useAviso'
+import { actualizar, crear, eliminar, listar } from '@/services/firestore'
 import { useAuthStore } from '@/stores/auth'
 import { useDatosStore } from '@/stores/datos'
 import { hoy } from '@/utils/fechas'
 
 const auth = useAuthStore()
 const datos = useDatosStore()
+const { aviso, mostrar } = useAviso()
 const {
   reservasPendientes,
   categoriasAlertas,
@@ -36,6 +40,61 @@ function limpiarTodasAlertas() {
   limpiarAlertas()
 }
 
+// Buzón de sugerencias. Solo lo carga el administrador.
+const sugerencias = ref([])
+const cargandoSugerencias = ref(false)
+const errorSugerencias = ref('')
+const modalSugerencias = ref(false)
+const sugerenciasResumen = computed(() => sugerencias.value.slice(0, 3))
+
+const formatoFechaSugerencia = new Intl.DateTimeFormat('es-CO', {
+  dateStyle: 'short',
+  timeStyle: 'short',
+})
+
+function fechaSugerencia(s) {
+  const valor = s?.createdAt
+  if (!valor) return 'Sin fecha'
+  const fecha = typeof valor.toDate === 'function' ? valor.toDate() : new Date(valor)
+  return Number.isNaN(fecha.getTime()) ? 'Sin fecha' : formatoFechaSugerencia.format(fecha)
+}
+
+async function cargarSugerencias() {
+  if (!auth.esAdmin) return
+  cargandoSugerencias.value = true
+  errorSugerencias.value = ''
+  try {
+    const lista = await listar('sugerenciasPoliticas')
+    sugerencias.value = [...lista].reverse()
+  } catch (e) {
+    console.error('No se pudieron cargar las sugerencias', e)
+    errorSugerencias.value = 'No se pudieron cargar. Revisa las reglas de Firestore.'
+  } finally {
+    cargandoSugerencias.value = false
+  }
+}
+
+function abrirSugerencias() {
+  modalSugerencias.value = true
+  cargarSugerencias()
+}
+
+async function borrarSugerencia(s) {
+  if (!auth.esAdmin) return
+  if (!confirm('¿Eliminar esta sugerencia?')) return
+  errorSugerencias.value = ''
+  try {
+    await eliminar('sugerenciasPoliticas', s.id)
+    sugerencias.value = sugerencias.value.filter((item) => item.id !== s.id)
+    mostrar('Sugerencia eliminada.')
+  } catch (e) {
+    console.error('No se pudo eliminar la sugerencia', e)
+    errorSugerencias.value = 'No se pudo eliminar la sugerencia.'
+  }
+}
+
+onMounted(cargarSugerencias)
+
 // El admin confirma la reserva y se genera el préstamo automático.
 async function confirmarReserva(r) {
   if (!auth.esAdmin) return
@@ -57,6 +116,8 @@ async function confirmarReserva(r) {
 
 <template>
   <div>
+    <AvisoToast :mensaje="aviso" />
+
     <!-- Encabezado -->
     <div
       style="
@@ -188,7 +249,7 @@ async function confirmarReserva(r) {
       </div>
 
       <div class="home-col home-col-sugerencias">
-        <!-- Espacio reservado para el buzón de sugerencias. -->
+        <!-- Buzón de sugerencias: resumen para el administrador. -->
         <div class="card sugerencias-card">
           <div
             style="
@@ -203,11 +264,45 @@ async function confirmarReserva(r) {
               <span style="font-size: 1.1rem">💡</span>
               <h2 style="margin: 0; font-size: 1rem">Buzón de Sugerencias</h2>
             </div>
-            <span class="badge badge-gray">Próximamente</span>
+            <span class="badge" :class="sugerencias.length ? 'badge-yellow' : 'badge-gray'">
+              {{
+                sugerencias.length
+                  ? `${sugerencias.length} sugerencia${sugerencias.length > 1 ? 's' : ''}`
+                  : 'Sin sugerencias'
+              }}
+            </span>
           </div>
-          <div class="empty" style="padding: 1.25rem 0 0">
-            Aquí se verán las sugerencias de los visitantes cuando activemos el buzón.
+
+          <div v-if="cargandoSugerencias" class="empty" style="padding: 1.25rem 0 0">
+            Cargando sugerencias…
           </div>
+
+          <div v-else-if="errorSugerencias" style="padding: 1rem 0 0">
+            <p class="aviso-inline aviso-error" style="margin: 0 0 0.5rem">
+              {{ errorSugerencias }}
+            </p>
+            <button class="btn btn-sm btn-outline" @click="cargarSugerencias">Reintentar</button>
+          </div>
+
+          <div v-else-if="!sugerencias.length" class="empty" style="padding: 1.25rem 0 0">
+            Todavía no hay sugerencias.
+          </div>
+
+          <div v-else style="padding-top: 0.75rem">
+            <div v-for="s in sugerenciasResumen" :key="s.id" class="sugerencia-mini">
+              <p>{{ s.texto }}</p>
+              <small>{{ fechaSugerencia(s) }}</small>
+            </div>
+          </div>
+
+          <button
+            class="btn btn-sm btn-outline"
+            style="margin-top: 0.85rem"
+            @click="abrirSugerencias"
+          >
+            Ver todas{{ sugerencias.length ? ` (${sugerencias.length})` : '' }}
+          </button>
+          <p class="sugerencias-nota">Solo visible para administración. No se publican en el Muro.</p>
         </div>
       </div>
     </div>
@@ -296,6 +391,40 @@ async function confirmarReserva(r) {
         </div>
       </div>
     </div>
+
+    <!-- Todas las sugerencias, solo para administración. -->
+    <BaseModal :abierto="modalSugerencias" ancho="680px" @cerrar="modalSugerencias = false">
+      <div class="sugerencias-modal-head">
+        <h2>Sugerencias para las políticas</h2>
+        <button class="btn btn-sm btn-outline" :disabled="cargandoSugerencias" @click="cargarSugerencias">
+          {{ cargandoSugerencias ? 'Actualizando…' : 'Actualizar' }}
+        </button>
+      </div>
+      <p class="sugerencias-nota">
+        Solo visible para administración. Las sugerencias no se publican en el Muro.
+      </p>
+
+      <div v-if="cargandoSugerencias" class="empty">Cargando sugerencias…</div>
+
+      <div v-else-if="errorSugerencias">
+        <p class="aviso-inline aviso-error">{{ errorSugerencias }}</p>
+        <button class="btn btn-sm btn-outline" @click="cargarSugerencias">Reintentar</button>
+      </div>
+
+      <div v-else-if="!sugerencias.length" class="empty">Todavía no hay sugerencias.</div>
+
+      <div v-else class="sugerencias-lista">
+        <article v-for="s in sugerencias" :key="s.id" class="sugerencia-item">
+          <p>{{ s.texto }}</p>
+          <div class="sugerencia-meta">
+            <small>{{ fechaSugerencia(s) }}</small>
+            <button class="btn btn-sm btn-outline" @click="borrarSugerencia(s)">
+              Eliminar
+            </button>
+          </div>
+        </article>
+      </div>
+    </BaseModal>
   </div>
 </template>
 
@@ -320,6 +449,87 @@ async function confirmarReserva(r) {
 .sugerencias-card {
   border-left: 4px solid #f59e0b;
   background: #fffbeb;
+}
+
+.sugerencia-mini {
+  padding: 0.55rem 0;
+  border-bottom: 1px solid #fde68a;
+}
+
+.sugerencia-mini:last-child {
+  border-bottom: 0;
+}
+
+.sugerencia-mini p {
+  margin: 0;
+  color: #374151;
+  font-size: 0.8rem;
+  line-height: 1.4;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.sugerencia-mini small {
+  color: #9ca3af;
+  font-size: 0.68rem;
+}
+
+.sugerencias-nota {
+  margin: 0.6rem 0 0;
+  color: #9ca3af;
+  font-size: 0.68rem;
+  line-height: 1.35;
+}
+
+.sugerencias-modal-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+  margin-bottom: 0.35rem;
+}
+
+.sugerencias-modal-head h2 {
+  margin: 0;
+}
+
+.sugerencias-lista {
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+  margin-top: 1rem;
+}
+
+.sugerencia-item {
+  padding: 0.8rem 0.9rem;
+  border: 1px solid #fde68a;
+  border-left: 3px solid #f59e0b;
+  border-radius: 10px;
+  background: #fffbeb;
+}
+
+.sugerencia-item p {
+  margin: 0;
+  color: #374151;
+  font-size: 0.84rem;
+  line-height: 1.45;
+  white-space: pre-wrap;
+}
+
+.sugerencia-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-top: 0.55rem;
+}
+
+.sugerencia-meta small {
+  color: #9ca3af;
+  font-size: 0.68rem;
 }
 
 .alertas-panel {

@@ -55,11 +55,17 @@ const estadoFormPrestamo = computed(() => (formPrestamo.value.horaEntrada ? 'Dev
 const modalPrestamo = ref(false)
 const modalReserva = ref(false)
 const modalEquipo = ref(false)
+const modalSugerencia = ref(false)
 const guardando = ref(false)
 
 const formPrestamo = ref({})
 const formReserva = ref({})
 const formEquipo = ref({})
+
+// Buzón de sugerencias para las políticas. Solo se pide el texto.
+const textoSugerencia = ref('')
+const enviandoSugerencia = ref(false)
+const errorSugerencia = ref('')
 
 // Si Lina recarga a mitad de un formulario, no pierde lo escrito.
 const borradorPrestamo = useBorrador({
@@ -186,6 +192,45 @@ function abrirModalEquipo(item) {
       }
   modalEquipo.value = true
   if (!item) borradorEquipo.reiniciar()
+}
+
+function abrirModalSugerencia() {
+  textoSugerencia.value = ''
+  errorSugerencia.value = ''
+  modalSugerencia.value = true
+}
+
+// Envía la sugerencia sin pedir nombre ni correo. Firestore guarda el texto y la fecha.
+async function enviarSugerencia() {
+  const texto = textoSugerencia.value.trim()
+  errorSugerencia.value = ''
+
+  if (texto.length < 10) {
+    errorSugerencia.value = 'Escribe al menos 10 caracteres.'
+    return
+  }
+  if (texto.length > 1500) {
+    errorSugerencia.value = 'La sugerencia no puede pasar de 1500 caracteres.'
+    return
+  }
+  if (!auth.usuario) {
+    errorSugerencia.value = 'Espera un momento y vuelve a intentar.'
+    return
+  }
+
+  enviandoSugerencia.value = true
+  try {
+    await crear('sugerenciasPoliticas', { texto })
+    modalSugerencia.value = false
+    textoSugerencia.value = ''
+    mostrar('Sugerencia enviada. Gracias.')
+  } catch (e) {
+    console.error('No se pudo enviar la sugerencia', e)
+    errorSugerencia.value =
+      'No se pudo enviar la sugerencia. El buzón todavía no está habilitado.'
+  } finally {
+    enviandoSugerencia.value = false
+  }
 }
 
 // Guardar
@@ -330,7 +375,12 @@ function verFirma(dataUrl) {
           <p class="politicas-kicker">Antes de usar el muro</p>
           <h3>📌 Políticas del Área de Operaciones</h3>
         </div>
-        <span class="politicas-doc">EN REVISIÓN - POR APROBAR</span>
+        <div class="politicas-acciones">
+          <button class="btn btn-outline btn-sm" @click="abrirModalSugerencia">
+            💡 Sugerir política
+          </button>
+          <span class="politicas-doc">EN REVISIÓN - POR APROBAR</span>
+        </div>
       </div>
 
       <ul class="politicas-grid">
@@ -635,6 +685,40 @@ function verFirma(dataUrl) {
         </div>
       </form>
     </BaseModal>
+
+    <!-- Buzón de sugerencias para las políticas -->
+    <BaseModal :abierto="modalSugerencia" ancho="560px" @cerrar="modalSugerencia = false">
+      <h2>Sugerir una política</h2>
+      <p class="sugerencia-ayuda">
+        Cuéntanos qué política de logística agregarías o qué cambiarías. La revisa Operaciones y no
+        se publica en el muro.
+      </p>
+      <form @submit.prevent="enviarSugerencia">
+        <div class="full">
+          <label>Tu sugerencia</label>
+          <textarea
+            v-model="textoSugerencia"
+            rows="5"
+            maxlength="1500"
+            placeholder="Escribe aquí tu sugerencia…"
+            required
+          />
+          <div class="sugerencia-contador">{{ textoSugerencia.length }}/1500</div>
+        </div>
+        <p v-if="errorSugerencia" class="full aviso-inline aviso-error">{{ errorSugerencia }}</p>
+        <div
+          class="full"
+          style="display: flex; gap: 0.5rem; justify-content: flex-end; margin-top: 0.3rem"
+        >
+          <button type="button" class="btn btn-outline" @click="modalSugerencia = false">
+            Cancelar
+          </button>
+          <button type="submit" class="btn btn-primary" :disabled="enviandoSugerencia">
+            {{ enviandoSugerencia ? 'Enviando…' : 'Enviar sugerencia' }}
+          </button>
+        </div>
+      </form>
+    </BaseModal>
   </div>
 </template>
 
@@ -892,6 +976,20 @@ function verFirma(dataUrl) {
   font-size: 1rem;
   color: #78350f;
 }
+.politicas-acciones {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+.politicas-acciones .btn {
+  color: #92400e;
+  border-color: #f59e0b;
+  background: #fff;
+}
+.politicas-acciones .btn:hover {
+  background: #fef3c7;
+}
 .politicas-doc {
   display: inline-flex;
   align-items: center;
@@ -957,6 +1055,19 @@ function verFirma(dataUrl) {
 .politicas-extra p {
   margin: 0.45rem 0 0;
   line-height: 1.4;
+}
+
+.sugerencia-ayuda {
+  margin: -0.35rem 0 1rem;
+  color: #6b7280;
+  font-size: 0.8rem;
+  line-height: 1.4;
+}
+.sugerencia-contador {
+  margin-top: 0.25rem;
+  color: #9ca3af;
+  font-size: 0.7rem;
+  text-align: right;
 }
 
 :deep(.badge) {
