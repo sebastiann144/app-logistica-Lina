@@ -91,5 +91,6 @@ El despliegue no toca Firestore.
 - Validación final de Lina en staging.
 - Producción y merge a `main` solo tras aprobación.
 - Notificaciones, reservas múltiples de invitados, fotos: diferidos.
+- Guardar en Firestore las alertas ocultas de Inicio para que se compartan entre dispositivos. Por ahora se guardan solo en el navegador.
 - RFID: lo maneja otro equipo.
 - No desplegar reglas de Firestore ni migrar los 10 registros viejos.
