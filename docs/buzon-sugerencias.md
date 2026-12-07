@@ -32,28 +32,37 @@ Hay varios puntos delicados:
 4. **El rol de la aplicación no protege la base de datos.**
    Que la bandeja esté oculta para quien no es administrador solo protege la pantalla. Cualquier persona con conocimientos técnicos podría abrir la consola del navegador e intentar consultar Firestore directamente. La seguridad real debe estar en las reglas.
 
-5. **Las reglas actuales podrían permitir más de lo que parece.**
-   Si se crea la colección de sugerencias sin reglas específicas, cualquier visitante con sesión anónima podría leerlas. Dependiendo de la regla de escritura vigente, también podría modificarlas o borrarlas.
+5. **Las reglas actuales permiten leer y escribir todo a cualquier usuario autenticado.**
+   La regla publicada hoy es un comodín:
+
+   ```js
+   match /{document=**} {
+     allow read, write: if request.auth != null;
+   }
+   ```
+
+   Como el Muro crea una sesión anónima, cualquier visitante entra en la categoría de “usuario autenticado”. Eso significa que hoy puede leer y escribir todas las colecciones.
+
+   Por eso no basta con agregar un bloque específico para `sugerenciasPoliticas`: si el comodín sigue permitiendo todo, las reglas se suman y la sugerencia quedaría igual de abierta. Hay que excluir `sugerenciasPoliticas` de la regla general.
 
 ---
 
 ## Qué pasa si no se hace
 
-Si se habilita el buzón sin cambiar las reglas:
+Si se habilita el buzón sin cambiar las reglas actuales:
 
-- Las sugerencias **no quedarían privadas**.
-- Cualquier visitante podría intentar leerlas desde la consola del navegador.
-- Si la regla actual permite escribir en cualquier colección, también podría alterarlas o eliminarlas.
+- Cualquier visitante podría **leer** las sugerencias.
+- Cualquier visitante podría **crearlas, editarlas o borrarlas**.
 - No se podría prometer que “solo Lina las ve”.
-- Se perdería la confianza en el buzón como espacio para opinar sobre las políticas.
+- Se perdería la privacidad de un espacio donde las personas pueden opinar sobre las políticas.
+
+Esto no es solo un riesgo del buzón: las reglas actuales ya permiten que cualquier visitante lea y escriba **todas** las colecciones. El buzón haría más visible ese riesgo porque guardaría opiniones que deberían ser privadas.
 
 Por eso el buzón queda **preparado pero no publicado** hasta que las reglas estén aprobadas y probadas.
 
 ---
 
 ## Qué se propone hacer
-
-Agregar un bloque nuevo a las reglas reales de Firestore, sin tocar las colecciones existentes.
 
 La colección se llamaría `sugerenciasPoliticas` y guardaría únicamente:
 
@@ -62,62 +71,84 @@ La colección se llamaría `sugerenciasPoliticas` y guardaría únicamente:
 
 No se guarda nombre, correo, teléfono, tema ni identidad del visitante.
 
-### Regla propuesta
+Como la regla actual es un comodín que permite todo, el cambio correcto no es solo agregar un bloque. Hay que reemplazar la regla general por una que excluya `sugerenciasPoliticas` y luego agregar el bloque específico.
+
+### Reglas completas propuestas
 
 ```js
-function esAdmin() {
-  return request.auth != null
-    && request.auth.token.email == 'operacionesclasealpha@gmail.com';
-}
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function esAdminSugerencias() {
+      return request.auth != null
+        && request.auth.token.email == 'operacionesclasealpha@gmail.com';
+    }
 
-match /sugerenciasPoliticas/{id} {
-  // Cualquier visitante con sesión, incluida la anónima, puede enviar.
-  allow create: if request.auth != null
-    && request.resource.data.keys().hasOnly(['texto', 'createdAt'])
-    && request.resource.data.texto is string
-    && request.resource.data.texto.size() >= 10
-    && request.resource.data.texto.size() <= 1500
-    && request.resource.data.createdAt == request.time;
+    // Las demás colecciones siguen funcionando igual que hoy: cualquier usuario
+    // autenticado, incluido el visitante anónimo, puede leer y escribir.
+    match /{coleccion}/{documento=**} {
+      allow read, write: if request.auth != null
+        && coleccion != 'sugerenciasPoliticas';
+    }
 
-  // Leer y eliminar: solo Lina.
-  allow read, delete: if esAdmin();
+    // Buzón de sugerencias: solo texto y fecha. El visitante puede crear;
+    // Lina puede leer y eliminar. Nadie puede editar.
+    match /sugerenciasPoliticas/{sugerencia} {
+      allow create: if request.auth != null
+        && request.resource.data.keys().hasOnly(['texto', 'createdAt'])
+        && request.resource.data.texto is string
+        && request.resource.data.texto.size() >= 10
+        && request.resource.data.texto.size() <= 1500
+        && request.resource.data.createdAt == request.time;
+
+      allow read, delete: if esAdminSugerencias();
+    }
+  }
 }
 ```
 
 Esta regla permite:
 
-- Visitante anónimo: **crear**, no leer, no editar, no borrar.
+- Visitante anónimo: **crear** una sugerencia, no leer, no editar, no borrar.
 - Lina: leer y eliminar.
 - Cualquier otra persona: no puede leer ni borrar.
 - Textos vacíos, demasiado cortos o con campos adicionales: se rechazan.
+- Las demás colecciones siguen funcionando igual que hoy.
+
+El archivo completo está en `docs/reglas-firestore-propuestas.txt`. Las reglas actuales quedaron respaldadas en `docs/reglas-firestore-actuales-2026-12-07.txt`.
 
 ---
 
 ## Cómo se publicaría con seguridad
 
 1. Abrir Firebase Console → Firestore → Reglas.
-2. Copiar las reglas reales actuales y guardar una copia de respaldo con la fecha.
-3. Agregar solamente el bloque de `sugerenciasPoliticas` a esa copia.
+2. Guardar una copia exacta de las reglas actuales con la fecha.
+3. Reemplazar el contenido por el archivo `docs/reglas-firestore-propuestas.txt`.
 4. Probar en el simulador de reglas (Rules Playground), sin escribir datos reales.
 5. Publicar las reglas con una cuenta con permisos de Owner o Editor autorizada.
 6. Verificar que:
    - un visitante anónimo puede crear una sugerencia;
-   - un visitante anónimo no puede leer la colección;
-   - Lina sí puede leer y eliminar.
+   - un visitante anónimo no puede leer ni borrar la colección;
+   - Lina sí puede leer y eliminar;
+   - las demás colecciones siguen funcionando igual que antes.
 7. Solo después de eso, desplegar la aplicación en staging.
-8. Si algo falla, restaurar la copia de las reglas anteriores.
+8. Si algo falla, restaurar la copia de `docs/reglas-firestore-actuales-2026-12-07.txt`.
 
 ### Pruebas mínimas en el simulador
 
 | Caso | Resultado esperado |
 |---|---|
 | Visitante anónimo crea un texto válido | Permitido |
-| Visitante anónimo intenta leer | Denegado |
-| Visitante anónimo intenta borrar | Denegado |
+| Visitante anónimo intenta leer sugerencias | Denegado |
+| Visitante anónimo intenta editar una sugerencia | Denegado |
+| Visitante anónimo intenta borrar una sugerencia | Denegado |
 | Lina lee las sugerencias | Permitido |
 | Lina elimina una sugerencia | Permitido |
 | Texto vacío o de menos de 10 caracteres | Denegado |
 | Envío con un campo extra | Denegado |
+| Visitante anónimo lee una colección existente, por ejemplo `vehiculos` | Permitido, igual que hoy |
+| Visitante anónimo escribe en una colección existente | Permitido, igual que hoy |
+| Usuario sin sesión intenta leer | Denegado, igual que hoy |
 
 No se crearán sugerencias de prueba en la base compartida. Las pruebas de reglas se hacen en el simulador y luego se valida con una sugerencia real.
 
@@ -130,6 +161,7 @@ No se crearán sugerencias de prueba en la base compartida. Las pruebas de regla
 - **No se toca RFID ni las vistas de inventario.**
 - El cambio de reglas **afecta producción inmediatamente** porque la base es compartida.
 - Una regla mal escrita podría bloquear lecturas o escrituras de la aplicación.
+- La regla actual ya es muy abierta para todas las colecciones. Este cambio no la cierra; solo evita que el buzón herede esa apertura. Cerrar el resto sería una tarea aparte.
 - Por eso se necesita respaldo, prueba en simulador y autorización explícita.
 
 ---
@@ -139,12 +171,13 @@ No se crearán sugerencias de prueba en la base compartida. Las pruebas de regla
 ### Opción A — Autorizar el cambio de reglas (recomendada)
 
 - Se respalda lo actual.
-- Se agrega solo el bloque del buzón.
+- Se reemplaza la regla general por la versión que excluye `sugerenciasPoliticas`.
+- Se agrega el bloque específico del buzón.
 - Se prueba en el simulador.
 - Se publica en un horario acordado.
 - Se despliega staging y luego producción.
 
-Es la opción más directa y mantiene el resto de la aplicación igual.
+Es la opción más directa. Las demás colecciones conservan el mismo comportamiento actual, pero el buzón queda separado.
 
 ### Opción B — Esperar a tener un Firebase separado para staging
 
@@ -179,3 +212,5 @@ Es la opción más directa y mantiene el resto de la aplicación igual.
 - Creación: cualquier visitante con sesión, incluida la sesión anónima del Muro
 - No se publica nada en el Muro
 - No se agrega la colección al store global de datos, para que los visitantes no intenten leerla
+- Reglas actuales respaldadas en `docs/reglas-firestore-actuales-2026-12-07.txt`
+- Reglas propuestas en `docs/reglas-firestore-propuestas.txt`

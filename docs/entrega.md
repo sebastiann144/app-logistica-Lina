@@ -92,7 +92,7 @@ El despliegue no toca Firestore.
 - Producción y merge a `main` solo tras aprobación.
 - Notificaciones, reservas múltiples de invitados, fotos: diferidos.
 - Guardar en Firestore las alertas ocultas de Inicio para que se compartan entre dispositivos. Por ahora se guardan solo en el navegador.
-- Publicar las reglas de Firestore del buzón de sugerencias. Está bloqueado porque staging y producción comparten la base y el cambio afecta producción de inmediato. Ver `docs/buzon-sugerencias.md`.
+- Publicar las reglas de Firestore del buzón de sugerencias. Está bloqueado porque staging y producción comparten la base y el cambio afecta producción de inmediato. Ver `docs/buzon-sugerencias.md`; reglas actuales en `docs/reglas-firestore-actuales-2026-12-07.txt` y propuesta en `docs/reglas-firestore-propuestas.txt`.
 - Desplegar el buzón de sugerencias en staging solo después de publicar sus reglas.
 - Mover el texto de las políticas del Muro a Firestore para poder editarlas sin despliegue. Por ahora las políticas siguen fijas en el código.
 - RFID: lo maneja otro equipo.

@@ -1,0 +1,33 @@
+// Propuesta de reglas de Firestore para habilitar el buzón de sugerencias.
+// Reemplaza el archivo actual. No desplegar sin autorización explícita.
+// Cambio principal: se excluye `sugerenciasPoliticas` de la regla general para
+// que no herede el permiso abierto que hoy tienen las demás colecciones.
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function esAdminSugerencias() {
+      return request.auth != null
+        && request.auth.token.email == 'operacionesclasealpha@gmail.com';
+    }
+
+    // Las demás colecciones siguen funcionando igual que hoy: cualquier usuario
+    // autenticado, incluido el visitante anónimo, puede leer y escribir.
+    match /{coleccion}/{documento=**} {
+      allow read, write: if request.auth != null
+        && coleccion != 'sugerenciasPoliticas';
+    }
+
+    // Buzón de sugerencias: solo texto y fecha. El visitante puede crear;
+    // Lina puede leer y eliminar. Nadie puede editar.
+    match /sugerenciasPoliticas/{sugerencia} {
+      allow create: if request.auth != null
+        && request.resource.data.keys().hasOnly(['texto', 'createdAt'])
+        && request.resource.data.texto is string
+        && request.resource.data.texto.size() >= 10
+        && request.resource.data.texto.size() <= 1500
+        && request.resource.data.createdAt == request.time;
+
+      allow read, delete: if esAdminSugerencias();
+    }
+  }
+}
