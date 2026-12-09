@@ -3,11 +3,11 @@
 ## Estado actual
 
 - Rama de trabajo: `dev`.
-- Último cambio relevante: reglas del buzón publicadas y staging desplegado (commit `eee2f50`).
+- Último cambio relevante: reglas del buzón y de las políticas publicadas; staging desplegado con aprobación de sugerencias y creación de políticas.
 - `main` queda intacta hasta validación.
 - Staging desplegado en: `https://clase-alpha-dev.web.app`
 - Producción (sin tocar): `https://prestamo-revision--carro-alpha.web.app`
-- Reglas de Firestore del buzón publicadas el 2026-12-07; staging con el buzón desplegado.
+- Reglas de Firestore del buzón y de las políticas publicadas; staging con el buzón, la aprobación de sugerencias y la creación de políticas desplegado.
 - `npm run lint` y `npm run build` pasan.
 - No se migraron datos de Firestore; los registros viejos se conservan.
 
@@ -19,6 +19,8 @@
 - Vencimiento a 4 días; hoja vencida se abre en blanco.
 - Trazabilidad por referencia, exportar CSV e imprimir.
 - Muro público: selector de vehículos visible para visitantes.
+- Buzón de sugerencias: Lina puede aprobar (publica en el Muro) o eliminar desde Inicio.
+- Políticas del Muro: las aprobadas y las nuevas se guardan en `politicasOperaciones`; solo Lina puede crearlas.
 - Préstamos: al registrar hora de entrada queda `Devuelto` automáticamente (Prestamo Carros y Muro).
 
 ## Validar en local
@@ -93,9 +95,9 @@ El despliegue no toca Firestore.
 - Producción y merge a `main` solo tras aprobación.
 - Notificaciones, reservas múltiples de invitados, fotos: diferidos.
 - Guardar en Firestore las alertas ocultas de Inicio para que se compartan entre dispositivos. Por ahora se guardan solo en el navegador.
-- Validar en staging con la cuenta real de Lina que puede leer y eliminar sugerencias.
+- Validar en staging con la cuenta real de Lina que puede aprobar, eliminar y crear políticas.
 - Probar un envío real desde el Muro.
 - Autorizar y ejecutar el paso a producción.
-- Mover el texto de las políticas del Muro a Firestore para poder editarlas sin despliegue. Por ahora las políticas siguen fijas en el código.
+- Las políticas nuevas ya se guardan en `politicasOperaciones`. Las 8 políticas base siguen en el código; se pueden mover a Firestore después si se quieren editar sin despliegue.
 - RFID: lo maneja otro equipo.
 - No migrar los 10 registros viejos. Las reglas del buzón ya se publicaron; ver `docs/buzon-sugerencias.md` y el respaldo en `docs/reglas-firestore-actuales-2026-12-07.txt`.

@@ -1,11 +1,11 @@
 <script setup>
 // Muro público: reservas y préstamos de carros y equipos a la vista de todos.
-import { computed, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import AvisoToast from '@/components/ui/AvisoToast.vue'
 import BaseModal from '@/components/ui/BaseModal.vue'
 import FirmaCanvas from '@/components/ui/FirmaCanvas.vue'
 import ReservasEquiposPanel from '@/components/equipos/ReservasEquiposPanel.vue'
-import { actualizar, crear, eliminar } from '@/services/firestore'
+import { actualizar, crear, eliminar, listar } from '@/services/firestore'
 import { useAuthStore } from '@/stores/auth'
 import { useDatosStore } from '@/stores/datos'
 import { useAviso } from '@/composables/useAviso'
@@ -16,6 +16,42 @@ import { ahora, hoy } from '@/utils/fechas'
 const auth = useAuthStore()
 const datos = useDatosStore()
 const { aviso, mostrar } = useAviso()
+
+// Políticas que ya estaban en el Muro. Las nuevas se guardan en Firestore.
+const POLITICAS_BASE = [
+  'Prepara y registra todo antes del servicio.',
+  'No saques ni preste elementos sin autorización.',
+  'Al recibir, revisa cantidad, estado y funcionamiento.',
+  'Reporta daños, pérdidas o retrasos de inmediato.',
+  'Cada persona responde por lo que recibe hasta su devolución.',
+  'Registra la hora de entrada: el préstamo queda marcado como Devuelto automáticamente.',
+  'Confirma con quien recibe el nombre del elemento y la cantidad antes de entregarlo.',
+  'Si el elemento cambia de responsable, deja registrado el nuevo nombre.',
+]
+
+const politicasExtra = ref([])
+const cargandoPoliticas = ref(false)
+const errorPoliticas = ref('')
+const politicas = computed(() => [
+  ...POLITICAS_BASE,
+  ...politicasExtra.value.map((p) => String(p.texto || '').trim()).filter(Boolean),
+])
+
+// Las políticas nuevas se leen de Firestore; si falla, quedan las base.
+async function cargarPoliticas() {
+  cargandoPoliticas.value = true
+  errorPoliticas.value = ''
+  try {
+    politicasExtra.value = await listar('politicasOperaciones')
+  } catch (e) {
+    console.error('No se pudieron cargar las políticas nuevas', e)
+    errorPoliticas.value = 'No se pudieron cargar las políticas nuevas. Se muestran las base.'
+  } finally {
+    cargandoPoliticas.value = false
+  }
+}
+
+onMounted(cargarPoliticas)
 
 // Lo último registrado se muestra primero.
 const prestamos = computed(() => [...datos.prestamos].reverse())
@@ -66,6 +102,12 @@ const formEquipo = ref({})
 const textoSugerencia = ref('')
 const enviandoSugerencia = ref(false)
 const errorSugerencia = ref('')
+
+// Nueva política. Solo el administrador puede publicarla directamente.
+const modalPolitica = ref(false)
+const textoPolitica = ref('')
+const guardandoPolitica = ref(false)
+const errorPolitica = ref('')
 
 // Si Lina recarga a mitad de un formulario, no pierde lo escrito.
 const borradorPrestamo = useBorrador({
@@ -198,6 +240,43 @@ function abrirModalSugerencia() {
   textoSugerencia.value = ''
   errorSugerencia.value = ''
   modalSugerencia.value = true
+}
+
+function abrirModalPolitica() {
+  if (!auth.esAdmin) return
+  textoPolitica.value = ''
+  errorPolitica.value = ''
+  modalPolitica.value = true
+}
+
+// Publica una política nueva directamente en el Muro. Solo pasa si es Lina.
+async function guardarPolitica() {
+  if (!auth.esAdmin) return
+  const texto = textoPolitica.value.trim()
+  errorPolitica.value = ''
+
+  if (texto.length < 10) {
+    errorPolitica.value = 'Escribe al menos 10 caracteres.'
+    return
+  }
+  if (texto.length > 1500) {
+    errorPolitica.value = 'La política no puede pasar de 1500 caracteres.'
+    return
+  }
+
+  guardandoPolitica.value = true
+  try {
+    await crear('politicasOperaciones', { texto })
+    await cargarPoliticas()
+    modalPolitica.value = false
+    textoPolitica.value = ''
+    mostrar('Política publicada en el Muro.')
+  } catch (e) {
+    console.error('No se pudo publicar la política', e)
+    errorPolitica.value = 'No se pudo publicar. Revisa las reglas de Firestore.'
+  } finally {
+    guardandoPolitica.value = false
+  }
 }
 
 // Envía la sugerencia sin pedir nombre ni correo. Firestore guarda el texto y la fecha.
@@ -379,20 +458,28 @@ function verFirma(dataUrl) {
           <button class="btn btn-outline btn-sm" @click="abrirModalSugerencia">
             💡 Sugerir política
           </button>
-          <span class="politicas-doc">EN REVISIÓN - POR APROBAR</span>
+          <button
+            v-if="auth.esAdmin"
+            class="btn btn-primary btn-sm"
+            @click="abrirModalPolitica"
+          >
+            + Nueva política
+          </button>
+          <span class="politicas-doc">POLÍTICAS VIGENTES</span>
         </div>
       </div>
 
-      <ul class="politicas-grid">
-        <li><span>1</span> Prepara y registra todo antes del servicio.</li>
-        <li><span>2</span> No saques ni preste elementos sin autorización.</li>
-        <li><span>3</span> Al recibir, revisa cantidad, estado y funcionamiento.</li>
-        <li><span>4</span> Reporta daños, pérdidas o retrasos de inmediato.</li>
-        <li><span>5</span> Cada persona responde por lo que recibe hasta su devolución.</li>
-        <li><span>6</span> Registra la hora de entrada: el préstamo queda marcado como Devuelto automáticamente.</li>
-        <li><span>7</span> Confirma con quien recibe el nombre del elemento y la cantidad antes de entregarlo.</li>
-        <li><span>8</span> Si el elemento cambia de responsable, deja registrado el nuevo nombre.</li>
+      <ul v-if="politicas.length" class="politicas-grid">
+        <li v-for="(politica, indice) in politicas" :key="`${indice}-${politica}`">
+          <span>{{ indice + 1 }}</span> {{ politica }}
+        </li>
       </ul>
+      <div v-else class="muro-empty">Todavía no hay políticas publicadas.</div>
+
+      <p v-if="cargandoPoliticas" class="politicas-estado">Cargando políticas nuevas…</p>
+      <p v-else-if="errorPoliticas" class="aviso-inline aviso-error politicas-estado">
+        {{ errorPoliticas }}
+      </p>
 
       <details class="politicas-extra">
         <summary>Ver principios, prohibiciones y consecuencias</summary>
@@ -691,7 +778,7 @@ function verFirma(dataUrl) {
       <h2>Sugerir una política</h2>
       <p class="sugerencia-ayuda">
         Cuéntanos qué política de logística agregarías o qué cambiarías. La revisa Operaciones y no
-        se publica en el muro.
+        se publica automáticamente en el muro.
       </p>
       <form @submit.prevent="enviarSugerencia">
         <div class="full">
@@ -715,6 +802,39 @@ function verFirma(dataUrl) {
           </button>
           <button type="submit" class="btn btn-primary" :disabled="enviandoSugerencia">
             {{ enviandoSugerencia ? 'Enviando…' : 'Enviar sugerencia' }}
+          </button>
+        </div>
+      </form>
+    </BaseModal>
+
+    <!-- Nueva política. Solo aparece para el administrador. -->
+    <BaseModal :abierto="modalPolitica" ancho="560px" @cerrar="modalPolitica = false">
+      <h2>Nueva política</h2>
+      <p class="sugerencia-ayuda">
+        Esta política se publica directamente en el Muro. Solo el administrador puede crearla.
+      </p>
+      <form @submit.prevent="guardarPolitica">
+        <div class="full">
+          <label>Texto de la política</label>
+          <textarea
+            v-model="textoPolitica"
+            rows="5"
+            maxlength="1500"
+            placeholder="Escribe aquí la nueva política…"
+            required
+          />
+          <div class="sugerencia-contador">{{ textoPolitica.length }}/1500</div>
+        </div>
+        <p v-if="errorPolitica" class="full aviso-inline aviso-error">{{ errorPolitica }}</p>
+        <div
+          class="full"
+          style="display: flex; gap: 0.5rem; justify-content: flex-end; margin-top: 0.3rem"
+        >
+          <button type="button" class="btn btn-outline" @click="modalPolitica = false">
+            Cancelar
+          </button>
+          <button type="submit" class="btn btn-primary" :disabled="guardandoPolitica">
+            {{ guardandoPolitica ? 'Publicando…' : 'Publicar política' }}
           </button>
         </div>
       </form>
@@ -982,13 +1102,25 @@ function verFirma(dataUrl) {
   gap: 0.5rem;
   flex-wrap: wrap;
 }
-.politicas-acciones .btn {
+.politicas-acciones .btn-outline {
   color: #92400e;
   border-color: #f59e0b;
   background: #fff;
 }
-.politicas-acciones .btn:hover {
+.politicas-acciones .btn-outline:hover {
   background: #fef3c7;
+}
+.politicas-acciones .btn-primary {
+  background: #0f3460;
+  border-color: #0f3460;
+  color: #fff;
+}
+.politicas-acciones .btn-primary:hover {
+  background: #164b82;
+}
+.politicas-estado {
+  margin: 0.6rem 0 0;
+  font-size: 0.7rem;
 }
 .politicas-doc {
   display: inline-flex;

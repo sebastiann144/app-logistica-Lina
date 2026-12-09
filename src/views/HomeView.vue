@@ -7,7 +7,17 @@ import AvisoToast from '@/components/ui/AvisoToast.vue'
 import BaseModal from '@/components/ui/BaseModal.vue'
 import { useAlertas } from '@/composables/useAlertas'
 import { useAviso } from '@/composables/useAviso'
-import { actualizar, crear, eliminar, listar } from '@/services/firestore'
+import {
+  actualizar,
+  collection,
+  crear,
+  db,
+  doc,
+  eliminar,
+  listar,
+  serverTimestamp,
+  writeBatch,
+} from '@/services/firestore'
 import { useAuthStore } from '@/stores/auth'
 import { useDatosStore } from '@/stores/datos'
 import { hoy } from '@/utils/fechas'
@@ -45,6 +55,11 @@ const sugerencias = ref([])
 const cargandoSugerencias = ref(false)
 const errorSugerencias = ref('')
 const modalSugerencias = ref(false)
+const aprobandoSugerencia = ref('')
+const modalPolitica = ref(false)
+const textoPolitica = ref('')
+const guardandoPolitica = ref(false)
+const errorPolitica = ref('')
 const sugerenciasResumen = computed(() => sugerencias.value.slice(0, 3))
 
 const formatoFechaSugerencia = new Intl.DateTimeFormat('es-CO', {
@@ -77,6 +92,64 @@ async function cargarSugerencias() {
 function abrirSugerencias() {
   modalSugerencias.value = true
   cargarSugerencias()
+}
+
+// Lina también puede publicar una política directamente desde Inicio.
+function abrirNuevaPolitica() {
+  if (!auth.esAdmin) return
+  textoPolitica.value = ''
+  errorPolitica.value = ''
+  modalPolitica.value = true
+}
+
+async function guardarPolitica() {
+  if (!auth.esAdmin) return
+  const texto = textoPolitica.value.trim()
+  errorPolitica.value = ''
+
+  if (texto.length < 10) {
+    errorPolitica.value = 'Escribe al menos 10 caracteres.'
+    return
+  }
+  if (texto.length > 1500) {
+    errorPolitica.value = 'La política no puede pasar de 1500 caracteres.'
+    return
+  }
+
+  guardandoPolitica.value = true
+  try {
+    await crear('politicasOperaciones', { texto })
+    modalPolitica.value = false
+    textoPolitica.value = ''
+    mostrar('Política publicada en el Muro.')
+  } catch (e) {
+    console.error('No se pudo publicar la política', e)
+    errorPolitica.value = 'No se pudo publicar. Revisa las reglas de Firestore.'
+  } finally {
+    guardandoPolitica.value = false
+  }
+}
+
+// Aprobar publica el texto en el Muro y descarta la sugerencia en un solo paso.
+async function aprobarSugerencia(s) {
+  if (!auth.esAdmin) return
+  if (!confirm('¿Aprobar esta sugerencia y publicarla en el Muro?')) return
+  errorSugerencias.value = ''
+  aprobandoSugerencia.value = s.id
+  try {
+    const lote = writeBatch(db)
+    const nuevaPolitica = doc(collection(db, 'politicasOperaciones'))
+    lote.set(nuevaPolitica, { texto: s.texto, createdAt: serverTimestamp() })
+    lote.delete(doc(db, 'sugerenciasPoliticas', s.id))
+    await lote.commit()
+    sugerencias.value = sugerencias.value.filter((item) => item.id !== s.id)
+    mostrar('Sugerencia aprobada y publicada en el Muro.')
+  } catch (e) {
+    console.error('No se pudo aprobar la sugerencia', e)
+    errorSugerencias.value = 'No se pudo aprobar. Revisa las reglas de Firestore.'
+  } finally {
+    aprobandoSugerencia.value = ''
+  }
 }
 
 async function borrarSugerencia(s) {
@@ -295,14 +368,17 @@ async function confirmarReserva(r) {
             </div>
           </div>
 
-          <button
-            class="btn btn-sm btn-outline"
-            style="margin-top: 0.85rem"
-            @click="abrirSugerencias"
-          >
-            Ver todas{{ sugerencias.length ? ` (${sugerencias.length})` : '' }}
-          </button>
-          <p class="sugerencias-nota">Solo visible para administración. No se publican en el Muro.</p>
+          <div class="sugerencias-acciones">
+            <button class="btn btn-sm btn-outline" @click="abrirSugerencias">
+              Ver todas{{ sugerencias.length ? ` (${sugerencias.length})` : '' }}
+            </button>
+            <button class="btn btn-sm btn-primary" @click="abrirNuevaPolitica">
+              + Nueva política
+            </button>
+          </div>
+          <p class="sugerencias-nota">
+            Solo visible para administración. Se publican en el Muro cuando las apruebas.
+          </p>
         </div>
       </div>
     </div>
@@ -401,7 +477,8 @@ async function confirmarReserva(r) {
         </button>
       </div>
       <p class="sugerencias-nota">
-        Solo visible para administración. Las sugerencias no se publican en el Muro.
+        Solo visible para administración. Aprobar publica el texto en el Muro y descarta la
+        sugerencia. Eliminar solo la descarta.
       </p>
 
       <div v-if="cargandoSugerencias" class="empty">Cargando sugerencias…</div>
@@ -418,12 +495,54 @@ async function confirmarReserva(r) {
           <p>{{ s.texto }}</p>
           <div class="sugerencia-meta">
             <small>{{ fechaSugerencia(s) }}</small>
-            <button class="btn btn-sm btn-outline" @click="borrarSugerencia(s)">
-              Eliminar
-            </button>
+            <div class="sugerencia-botones">
+              <button
+                class="btn btn-sm btn-success"
+                :disabled="aprobandoSugerencia === s.id"
+                @click="aprobarSugerencia(s)"
+              >
+                {{ aprobandoSugerencia === s.id ? 'Aprobando…' : 'Aprobar' }}
+              </button>
+              <button class="btn btn-sm btn-outline" @click="borrarSugerencia(s)">
+                Eliminar
+              </button>
+            </div>
           </div>
         </article>
       </div>
+    </BaseModal>
+
+    <!-- Nueva política, solo para administración. -->
+    <BaseModal :abierto="modalPolitica" ancho="560px" @cerrar="modalPolitica = false">
+      <h2>Nueva política</h2>
+      <p class="sugerencias-nota">
+        Se publica directamente en el Muro. Solo administración puede crearla.
+      </p>
+      <form @submit.prevent="guardarPolitica">
+        <div class="full">
+          <label>Texto de la política</label>
+          <textarea
+            v-model="textoPolitica"
+            rows="5"
+            maxlength="1500"
+            placeholder="Escribe aquí la nueva política…"
+            required
+          />
+          <div class="sugerencia-contador">{{ textoPolitica.length }}/1500</div>
+        </div>
+        <p v-if="errorPolitica" class="full aviso-inline aviso-error">{{ errorPolitica }}</p>
+        <div
+          class="full"
+          style="display: flex; gap: 0.5rem; justify-content: flex-end; margin-top: 0.3rem"
+        >
+          <button type="button" class="btn btn-outline" @click="modalPolitica = false">
+            Cancelar
+          </button>
+          <button type="submit" class="btn btn-primary" :disabled="guardandoPolitica">
+            {{ guardandoPolitica ? 'Publicando…' : 'Publicar política' }}
+          </button>
+        </div>
+      </form>
     </BaseModal>
   </div>
 </template>
@@ -476,11 +595,25 @@ async function confirmarReserva(r) {
   font-size: 0.68rem;
 }
 
+.sugerencias-acciones {
+  display: flex;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+  margin-top: 0.85rem;
+}
+
 .sugerencias-nota {
   margin: 0.6rem 0 0;
   color: #9ca3af;
   font-size: 0.68rem;
   line-height: 1.35;
+}
+
+.sugerencia-contador {
+  margin-top: 0.25rem;
+  color: #9ca3af;
+  font-size: 0.7rem;
+  text-align: right;
 }
 
 .sugerencias-modal-head {
@@ -530,6 +663,13 @@ async function confirmarReserva(r) {
 .sugerencia-meta small {
   color: #9ca3af;
   font-size: 0.68rem;
+}
+
+.sugerencia-botones {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  flex-wrap: wrap;
 }
 
 .alertas-panel {

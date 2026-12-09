@@ -1,7 +1,7 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    function esAdminSugerencias() {
+    function esAdminOperaciones() {
       return request.auth != null
         && request.auth.token.email == 'operacionesclasealpha@gmail.com';
     }
@@ -10,7 +10,8 @@ service cloud.firestore {
     // autenticado, incluido el visitante anónimo, puede leer y escribir.
     match /{coleccion}/{documento=**} {
       allow read, write: if request.auth != null
-        && coleccion != 'sugerenciasPoliticas';
+        && coleccion != 'sugerenciasPoliticas'
+        && coleccion != 'politicasOperaciones';
     }
 
     // Buzón de sugerencias: solo texto y fecha. El visitante puede crear;
@@ -23,7 +24,27 @@ service cloud.firestore {
         && request.resource.data.texto.size() <= 1500
         && request.resource.data.createdAt == request.time;
 
-      allow read, delete: if esAdminSugerencias();
+      allow read, delete: if esAdminOperaciones();
+    }
+
+    // Políticas publicadas en el Muro. Todos pueden leerlas; solo Lina
+    // puede crearlas, editarlas o eliminarlas.
+    match /politicasOperaciones/{politica} {
+      allow read: if true;
+
+      allow create: if esAdminOperaciones()
+        && request.resource.data.keys().hasOnly(['texto', 'createdAt'])
+        && request.resource.data.texto is string
+        && request.resource.data.texto.size() >= 10
+        && request.resource.data.texto.size() <= 1500
+        && request.resource.data.createdAt == request.time;
+
+      allow update: if esAdminOperaciones()
+        && request.resource.data.texto is string
+        && request.resource.data.texto.size() >= 10
+        && request.resource.data.texto.size() <= 1500;
+
+      allow delete: if esAdminOperaciones();
     }
   }
 }
