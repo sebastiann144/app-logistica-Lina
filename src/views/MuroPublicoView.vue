@@ -30,21 +30,35 @@ const POLITICAS_BASE = [
 ]
 
 const politicasExtra = ref([])
+const politicasCargadas = ref(false)
 const cargandoPoliticas = ref(false)
 const errorPoliticas = ref('')
-const politicas = computed(() => [
-  ...POLITICAS_BASE,
-  ...politicasExtra.value.map((p) => String(p.texto || '').trim()).filter(Boolean),
-])
+const borrandoPolitica = ref('')
 
-// Las políticas nuevas se leen de Firestore; si falla, quedan las base.
+// Si Firestore no responde, se muestran las políticas base como respaldo.
+const politicas = computed(() => {
+  if (!politicasCargadas.value) {
+    return POLITICAS_BASE.map((texto, indice) => ({
+      id: `base-${indice}`,
+      texto,
+      fija: true,
+    }))
+  }
+
+  return politicasExtra.value
+    .map((p) => ({ id: p.id, texto: String(p.texto || '').trim(), fija: false }))
+    .filter((p) => p.texto)
+})
+
+// Las políticas se leen de Firestore; si falla, quedan las base.
 async function cargarPoliticas() {
   cargandoPoliticas.value = true
   errorPoliticas.value = ''
   try {
     politicasExtra.value = await listar('politicasOperaciones')
+    politicasCargadas.value = true
   } catch (e) {
-    console.error('No se pudieron cargar las políticas nuevas', e)
+    console.error('No se pudieron cargar las políticas', e)
     errorPoliticas.value = 'No se pudieron cargar las políticas nuevas. Se muestran las base.'
   } finally {
     cargandoPoliticas.value = false
@@ -279,6 +293,28 @@ async function guardarPolitica() {
   }
 }
 
+// Eliminar una política publicada. La regla de Firestore también exige ser Lina.
+async function borrarPolitica(politica) {
+  if (!auth.esAdmin || !politica?.id || politica.fija) return
+
+  const resumen =
+    politica.texto.length > 90 ? `${politica.texto.slice(0, 90)}…` : politica.texto
+  if (!confirm(`¿Eliminar esta política del Muro?\n\n"${resumen}"`)) return
+
+  borrandoPolitica.value = politica.id
+  errorPoliticas.value = ''
+  try {
+    await eliminar('politicasOperaciones', politica.id)
+    politicasExtra.value = politicasExtra.value.filter((p) => p.id !== politica.id)
+    mostrar('Política eliminada del Muro.')
+  } catch (e) {
+    console.error('No se pudo eliminar la política', e)
+    errorPoliticas.value = 'No se pudo eliminar. Revisa las reglas de Firestore.'
+  } finally {
+    borrandoPolitica.value = ''
+  }
+}
+
 // Envía la sugerencia sin pedir nombre ni correo. Firestore guarda el texto y la fecha.
 async function enviarSugerencia() {
   const texto = textoSugerencia.value.trim()
@@ -470,8 +506,19 @@ function verFirma(dataUrl) {
       </div>
 
       <ul v-if="politicas.length" class="politicas-grid">
-        <li v-for="(politica, indice) in politicas" :key="`${indice}-${politica}`">
-          <span>{{ indice + 1 }}</span> {{ politica }}
+        <li v-for="(politica, indice) in politicas" :key="politica.id">
+          <span class="politica-numero">{{ indice + 1 }}</span>
+          <span class="politica-texto">{{ politica.texto }}</span>
+          <button
+            v-if="auth.esAdmin && !politica.fija"
+            class="politica-eliminar"
+            :disabled="borrandoPolitica === politica.id"
+            title="Eliminar política"
+            aria-label="Eliminar política"
+            @click="borrarPolitica(politica)"
+          >
+            🗑️
+          </button>
         </li>
       </ul>
       <div v-else class="muro-empty">Todavía no hay políticas publicadas.</div>
@@ -1159,7 +1206,7 @@ function verFirma(dataUrl) {
   line-height: 1.35;
   color: #78350f;
 }
-.politicas-grid li span {
+.politica-numero {
   flex: 0 0 auto;
   display: inline-flex;
   align-items: center;
@@ -1171,6 +1218,33 @@ function verFirma(dataUrl) {
   color: #fff;
   font-size: 0.65rem;
   font-weight: 700;
+}
+
+.politica-texto {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.politica-eliminar {
+  flex: 0 0 auto;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  padding: 0.1rem 0.25rem;
+  font-size: 0.8rem;
+  line-height: 1;
+  cursor: pointer;
+  opacity: 0.65;
+}
+
+.politica-eliminar:hover {
+  background: #fee2e2;
+  opacity: 1;
+}
+
+.politica-eliminar:disabled {
+  cursor: wait;
+  opacity: 0.35;
 }
 .politicas-extra {
   margin-top: 0.75rem;

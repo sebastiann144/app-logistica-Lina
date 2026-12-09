@@ -3,7 +3,7 @@
 ## Estado actual
 
 - Rama de trabajo: `dev`.
-- Último cambio relevante: reglas del buzón y de las políticas publicadas; staging desplegado con aprobación de sugerencias y creación de políticas.
+- Último cambio relevante: reglas del buzón y de las políticas publicadas; staging desplegado con aprobación de sugerencias y creación/eliminación de políticas.
 - `main` queda intacta hasta validación.
 - Staging desplegado en: `https://clase-alpha-dev.web.app`
 - Producción (sin tocar): `https://prestamo-revision--carro-alpha.web.app`
@@ -20,7 +20,7 @@
 - Trazabilidad por referencia, exportar CSV e imprimir.
 - Muro público: selector de vehículos visible para visitantes.
 - Buzón de sugerencias: Lina puede aprobar (publica en el Muro) o eliminar desde Inicio.
-- Políticas del Muro: las aprobadas y las nuevas se guardan en `politicasOperaciones`; solo Lina puede crearlas.
+- Políticas del Muro: las 8 base, las aprobadas y las nuevas se guardan en `politicasOperaciones`; solo Lina puede crearlas o eliminarlas desde el Muro.
 - Préstamos: al registrar hora de entrada queda `Devuelto` automáticamente (Prestamo Carros y Muro).
 
 ## Validar en local
@@ -95,9 +95,9 @@ El despliegue no toca Firestore.
 - Producción y merge a `main` solo tras aprobación.
 - Notificaciones, reservas múltiples de invitados, fotos: diferidos.
 - Guardar en Firestore las alertas ocultas de Inicio para que se compartan entre dispositivos. Por ahora se guardan solo en el navegador.
-- Validar en staging con la cuenta real de Lina que puede aprobar, eliminar y crear políticas.
+- Validar en staging con la cuenta real de Lina que puede aprobar/eliminar sugerencias y crear/eliminar políticas.
 - Probar un envío real desde el Muro.
 - Autorizar y ejecutar el paso a producción.
-- Las políticas nuevas ya se guardan en `politicasOperaciones`. Las 8 políticas base siguen en el código; se pueden mover a Firestore después si se quieren editar sin despliegue.
+- Las 8 políticas base ya se migraron a `politicasOperaciones`; el código solo conserva una copia de respaldo si Firestore falla.
 - RFID: lo maneja otro equipo.
 - No migrar los 10 registros viejos. Las reglas del buzón ya se publicaron; ver `docs/buzon-sugerencias.md` y el respaldo en `docs/reglas-firestore-actuales-2026-12-07.txt`.

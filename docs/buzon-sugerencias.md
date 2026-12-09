@@ -22,9 +22,10 @@ Se implementó el buzón de sugerencias para las políticas de logística:
 
 - En Inicio, Lina puede **aprobar** o **eliminar** cada sugerencia.
 - Aprobar copia el texto a la colección `politicasOperaciones` y elimina la sugerencia en un solo paso.
-- Las políticas aprobadas aparecen en el Muro después de las 8 políticas base.
+- Las políticas aprobadas aparecen en el Muro junto a las políticas existentes.
 - Lina también puede crear políticas nuevas desde Inicio o desde el Muro con el botón **+ Nueva política**.
-- Los visitantes pueden seguir enviando sugerencias, pero no pueden publicar ni modificar políticas.
+- En el Muro, cada política tiene un botón de eliminar visible solo para Lina.
+- Los visitantes pueden seguir enviando sugerencias, pero no pueden publicar, modificar ni eliminar políticas.
 
 ---
 
@@ -175,11 +176,13 @@ El archivo completo quedó en `docs/reglas-firestore-propuestas.txt` y también 
 | Lina aprueba una sugerencia | Crea la política y borra la sugerencia |
 | Lina elimina una sugerencia | Permitido |
 | Lina crea una política desde Inicio o el Muro | Permitido |
+| Lina elimina una política desde el Muro | Permitido |
 | Visitante anónimo intenta crear una política | Denegado |
+| Visitante anónimo intenta eliminar una política | Denegado |
 | Texto vacío o de menos de 10 caracteres | Denegado |
 | Envío con un campo extra | Denegado |
 
-No se crearon sugerencias ni políticas de prueba en la base compartida. Falta validar con la cuenta real de Lina que puede aprobar, eliminar y crear.
+No se crearon sugerencias ni políticas de prueba en la base compartida. Las 8 políticas base se migraron como datos reales para poder eliminarlas desde el Muro. Falta validar con la cuenta real de Lina que puede aprobar, eliminar y crear.
 
 ---
 
@@ -212,10 +215,9 @@ A futuro sigue siendo recomendable separar staging y producción en proyectos de
 
 ## Pendientes
 
-- Validar en staging con la cuenta real de Lina que puede aprobar, eliminar y crear políticas.
+- Validar en staging con la cuenta real de Lina que puede aprobar/eliminar sugerencias y crear/eliminar políticas.
 - Probar un envío real desde el Muro.
 - Autorizar y ejecutar el paso a producción.
-- Más adelante: mover también las 8 políticas base a Firestore si se quieren editar sin despliegue.
 - Mantener `firestore.rules` sincronizado con lo publicado.
 - Evaluar un proyecto de Firebase separado para staging.
 
@@ -233,7 +235,8 @@ A futuro sigue siendo recomendable separar staging y producción en proyectos de
 - Lectura de políticas: pública, para que se vean en el Muro.
 - Creación, edición y eliminación de políticas: solo `operacionesclasealpha@gmail.com`
 - Si algún día cambia `VITE_ADMIN_EMAIL`, hay que actualizar el correo en `firestore.rules`.
-- Las 8 políticas base siguen en el código; las aprobadas y las nuevas están en Firestore.
+- Las 8 políticas base se migraron a `politicasOperaciones` para que Lina también pueda eliminarlas.
+- El código conserva una copia de las 8 políticas base solo como respaldo si Firestore no responde.
 - Las sugerencias no se publican automáticamente: solo cuando Lina las aprueba.
 - Reglas publicadas en Firestore y en `firestore.rules`
 - Reglas anteriores respaldadas en `docs/reglas-firestore-actuales-2026-12-07.txt`
