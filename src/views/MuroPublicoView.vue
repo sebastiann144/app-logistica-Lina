@@ -501,7 +501,7 @@ function verFirma(dataUrl) {
           >
             + Nueva política
           </button>
-          <span class="politicas-doc">POLÍTICAS VIGENTES</span>
+          <span class="politicas-doc">EN REVISIÓN - POR APROBAR</span>
         </div>
       </div>
 
@@ -517,7 +517,7 @@ function verFirma(dataUrl) {
             aria-label="Eliminar política"
             @click="borrarPolitica(politica)"
           >
-            🗑️
+            X
           </button>
         </li>
       </ul>
@@ -1227,11 +1227,18 @@ function verFirma(dataUrl) {
 
 .politica-eliminar {
   flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.25rem;
+  height: 1.25rem;
   border: 0;
-  border-radius: 6px;
+  border-radius: 50%;
   background: transparent;
-  padding: 0.1rem 0.25rem;
-  font-size: 0.8rem;
+  padding: 0;
+  color: #b91c1c;
+  font-size: 0.75rem;
+  font-weight: 700;
   line-height: 1;
   cursor: pointer;
   opacity: 0.65;
