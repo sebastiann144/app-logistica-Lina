@@ -3,7 +3,7 @@
 ## Estado actual
 
 - Rama de trabajo: `dev`.
-- Último commit relevante: `fe8ef4b` (reglas del buzón de sugerencias).
+- Último cambio relevante: reglas del buzón publicadas y staging desplegado (commit `eee2f50`).
 - `main` queda intacta hasta validación.
 - Staging desplegado en: `https://clase-alpha-dev.web.app`
 - Producción (sin tocar): `https://prestamo-revision--carro-alpha.web.app`
