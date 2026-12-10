@@ -24,7 +24,7 @@
 - Préstamos: al registrar hora de entrada queda `Devuelto` automáticamente (Prestamo Carros y Muro).
 - Inicio, el menú y el buzón se actualizan en tiempo real: una reserva o sugerencia nueva aparece sin recargar la página.
 - Las reservas y préstamos antiguos sin `createdAt` ya no quedan fuera de las listas ni de las alertas.
-- Préstamo de carros usa todo el ancho y agrupa reservas y préstamos por mes en tarjetas que se abren y cierran.
+- Préstamo de carros mantiene el ancho habitual y agrupa reservas y préstamos por mes en tarjetas que se abren y cierran.
 
 ## Validar en local
 

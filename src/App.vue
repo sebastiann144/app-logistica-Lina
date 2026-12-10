@@ -64,7 +64,7 @@ async function reintentar() {
       <div v-if="conectando" class="estado-conexion">Conectando con el servidor…</div>
       <RouterView v-else />
     </div>
-    <div v-else class="container" :class="{ 'container-ancho': route.meta.anchoCompleto }">
+    <div v-else class="container">
       <div v-if="conectando" class="estado-conexion">Conectando con el servidor…</div>
 
       <div v-else-if="auth.errorSesion" class="alert-bar show">
@@ -96,11 +96,5 @@ async function reintentar() {
 .embed-wrapper {
   flex: 1;
   min-height: 100vh;
-}
-
-/* Préstamo de carros aprovecha todo el ancho disponible. */
-.container-ancho {
-  max-width: none;
-  width: 100%;
 }
 </style>
