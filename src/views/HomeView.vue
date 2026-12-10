@@ -2,7 +2,7 @@
 // Panel de monitoreo: reservas pendientes y alertas operativas.
 // El admin confirma las reservas; las alertas se agrupan por categoría.
 // El filtro global por vehículo también se aplica aquí.
-import { computed, onMounted, onUnmounted, ref } from 'vue'
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import AvisoToast from '@/components/ui/AvisoToast.vue'
 import BaseModal from '@/components/ui/BaseModal.vue'
 import { useAlertas } from '@/composables/useAlertas'
@@ -15,7 +15,6 @@ import {
   doc,
   eliminar,
   listarTodos,
-  onSnapshot,
   serverTimestamp,
   writeBatch,
 } from '@/services/firestore'
@@ -96,34 +95,37 @@ function ordenarSugerencias(lista) {
   })
 }
 
-let cancelarSugerencias = null
+// El buzón se refresca solo cada 20 segundos y al volver a la pestaña. Es más
+// estable que una escucha permanente y evita el error cuando cambia la sesión.
+let temporizadorSugerencias = null
 
-// El buzón se actualiza solo: si alguien envía una sugerencia mientras Lina
-// tiene Inicio abierto, aparece sin recargar la página.
-function escucharSugerencias() {
-  if (!auth.esAdmin || cancelarSugerencias) return
-  cargandoSugerencias.value = true
-  errorSugerencias.value = ''
-  cancelarSugerencias = onSnapshot(
-    collection(db, 'sugerenciasPoliticas'),
-    (snapshot) => {
-      const lista = snapshot.docs.map((d) => ({ id: d.id, ...d.data() }))
-      sugerencias.value = ordenarSugerencias(lista)
-      cargandoSugerencias.value = false
-      errorSugerencias.value = ''
-    },
-    (e) => {
-      console.error('No se pudieron escuchar las sugerencias', e)
-      errorSugerencias.value = 'No se pudieron cargar. Revisa las reglas de Firestore.'
-      cargandoSugerencias.value = false
-    },
-  )
+function refrescarSugerencias() {
+  if (!auth.esAdmin || cargandoSugerencias.value) return
+  cargarSugerencias()
 }
 
-function detenerSugerencias() {
-  if (!cancelarSugerencias) return
-  cancelarSugerencias()
-  cancelarSugerencias = null
+function alEnfocarVentana() {
+  refrescarSugerencias()
+}
+
+function alCambiarVisibilidad() {
+  if (document.visibilityState === 'visible') refrescarSugerencias()
+}
+
+function iniciarRefrescoSugerencias() {
+  detenerRefrescoSugerencias()
+  temporizadorSugerencias = setInterval(refrescarSugerencias, 20000)
+  window.addEventListener('focus', alEnfocarVentana)
+  document.addEventListener('visibilitychange', alCambiarVisibilidad)
+}
+
+function detenerRefrescoSugerencias() {
+  if (temporizadorSugerencias) {
+    clearInterval(temporizadorSugerencias)
+    temporizadorSugerencias = null
+  }
+  window.removeEventListener('focus', alEnfocarVentana)
+  document.removeEventListener('visibilitychange', alCambiarVisibilidad)
 }
 
 async function cargarSugerencias() {
@@ -264,8 +266,25 @@ async function borrarSugerencia(s) {
   }
 }
 
-onMounted(escucharSugerencias)
-onUnmounted(detenerSugerencias)
+onMounted(() => {
+  cargarSugerencias()
+  iniciarRefrescoSugerencias()
+})
+onUnmounted(detenerRefrescoSugerencias)
+
+// Si la sesión deja de ser admin, se limpia el buzón y no se vuelve a consultar.
+watch(
+  () => auth.esAdmin,
+  (esAdmin) => {
+    if (!esAdmin) {
+      sugerencias.value = []
+      errorSugerencias.value = ''
+      cargandoSugerencias.value = false
+      return
+    }
+    cargarSugerencias()
+  },
+)
 
 // El admin confirma la reserva y se genera el préstamo automático.
 async function confirmarReserva(r) {
