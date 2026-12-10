@@ -5,7 +5,16 @@ import AvisoToast from '@/components/ui/AvisoToast.vue'
 import BaseModal from '@/components/ui/BaseModal.vue'
 import FirmaCanvas from '@/components/ui/FirmaCanvas.vue'
 import ReservasEquiposPanel from '@/components/equipos/ReservasEquiposPanel.vue'
-import { actualizar, crear, eliminar, listar } from '@/services/firestore'
+import {
+  actualizar,
+  crear,
+  db,
+  doc,
+  eliminar,
+  listarTodos,
+  serverTimestamp,
+  writeBatch,
+} from '@/services/firestore'
 import { useAuthStore } from '@/stores/auth'
 import { useDatosStore } from '@/stores/datos'
 import { useAviso } from '@/composables/useAviso'
@@ -34,6 +43,21 @@ const politicasCargadas = ref(false)
 const cargandoPoliticas = ref(false)
 const errorPoliticas = ref('')
 const borrandoPolitica = ref('')
+const moviendoPolitica = ref(false)
+
+function fechaPolitica(p) {
+  const valor = p?.createdAt
+  if (!valor) return 0
+  if (typeof valor.toMillis === 'function') return valor.toMillis()
+  if (typeof valor.seconds === 'number') return valor.seconds * 1000
+  const fecha = new Date(valor)
+  return Number.isNaN(fecha.getTime()) ? 0 : fecha.getTime()
+}
+
+function ordenPolitica(p) {
+  const orden = Number(p?.orden)
+  return Number.isFinite(orden) ? orden : null
+}
 
 // Si Firestore no responde, se muestran las políticas base como respaldo.
 const politicas = computed(() => {
@@ -42,20 +66,40 @@ const politicas = computed(() => {
       id: `base-${indice}`,
       texto,
       fija: true,
+      orden: null,
     }))
   }
 
   return politicasExtra.value
-    .map((p) => ({ id: p.id, texto: String(p.texto || '').trim(), fija: false }))
+    .map((p) => ({
+      id: p.id,
+      texto: String(p.texto || '').trim(),
+      fija: false,
+      orden: ordenPolitica(p),
+      createdAt: p.createdAt,
+    }))
     .filter((p) => p.texto)
+    .sort((a, b) => {
+      if (a.orden !== null && b.orden !== null) return a.orden - b.orden
+      if (a.orden === null && b.orden !== null) return 1
+      if (a.orden !== null && b.orden === null) return -1
+      return fechaPolitica(a) - fechaPolitica(b)
+    })
 })
+
+function siguienteOrdenPolitica() {
+  const valores = politicasExtra.value
+    .map((p) => Number(p.orden))
+    .filter((n) => Number.isFinite(n))
+  return valores.length ? Math.max(...valores) + 1 : 1
+}
 
 // Las políticas se leen de Firestore; si falla, quedan las base.
 async function cargarPoliticas() {
   cargandoPoliticas.value = true
   errorPoliticas.value = ''
   try {
-    politicasExtra.value = await listar('politicasOperaciones')
+    politicasExtra.value = await listarTodos('politicasOperaciones')
     politicasCargadas.value = true
   } catch (e) {
     console.error('No se pudieron cargar las políticas', e)
@@ -117,8 +161,9 @@ const textoSugerencia = ref('')
 const enviandoSugerencia = ref(false)
 const errorSugerencia = ref('')
 
-// Nueva política. Solo el administrador puede publicarla directamente.
+// Nueva política o edición de una existente. Solo lo maneja el administrador.
 const modalPolitica = ref(false)
+const politicaEditando = ref(null)
 const textoPolitica = ref('')
 const guardandoPolitica = ref(false)
 const errorPolitica = ref('')
@@ -258,12 +303,28 @@ function abrirModalSugerencia() {
 
 function abrirModalPolitica() {
   if (!auth.esAdmin) return
+  politicaEditando.value = null
   textoPolitica.value = ''
   errorPolitica.value = ''
   modalPolitica.value = true
 }
 
-// Publica una política nueva directamente en el Muro. Solo pasa si es Lina.
+function abrirEditarPolitica(politica) {
+  if (!auth.esAdmin || !politica?.id || politica.fija) return
+  politicaEditando.value = politica
+  textoPolitica.value = politica.texto
+  errorPolitica.value = ''
+  modalPolitica.value = true
+}
+
+function cerrarModalPolitica() {
+  modalPolitica.value = false
+  politicaEditando.value = null
+  textoPolitica.value = ''
+  errorPolitica.value = ''
+}
+
+// Publica una política nueva o guarda los cambios de una existente.
 async function guardarPolitica() {
   if (!auth.esAdmin) return
   const texto = textoPolitica.value.trim()
@@ -278,18 +339,78 @@ async function guardarPolitica() {
     return
   }
 
+  const editando = politicaEditando.value
   guardandoPolitica.value = true
   try {
-    await crear('politicasOperaciones', { texto })
+    if (editando) {
+      await actualizar('politicasOperaciones', editando.id, {
+        texto,
+        updatedAt: serverTimestamp(),
+      })
+    } else {
+      await crear('politicasOperaciones', { texto, orden: siguienteOrdenPolitica() })
+    }
     await cargarPoliticas()
-    modalPolitica.value = false
-    textoPolitica.value = ''
-    mostrar('Política publicada en el Muro.')
+    cerrarModalPolitica()
+    mostrar(editando ? 'Política actualizada.' : 'Política publicada en el Muro.')
   } catch (e) {
-    console.error('No se pudo publicar la política', e)
-    errorPolitica.value = 'No se pudo publicar. Revisa las reglas de Firestore.'
+    console.error('No se pudo guardar la política', e)
+    errorPolitica.value = 'No se pudo guardar. Revisa las reglas de Firestore.'
   } finally {
     guardandoPolitica.value = false
+  }
+}
+
+// Deja un orden consecutivo cuando faltan valores o hay empates.
+async function normalizarOrdenPoliticas() {
+  const lista = politicas.value.filter((p) => !p.fija)
+  if (!lista.length) return
+
+  const lote = writeBatch(db)
+  lista.forEach((politica, indice) => {
+    lote.update(doc(db, 'politicasOperaciones', politica.id), { orden: indice + 1 })
+  })
+  await lote.commit()
+  await cargarPoliticas()
+}
+
+// Sube o baja una política intercambiando su orden con la vecina.
+async function moverPolitica(politica, direccion) {
+  if (!auth.esAdmin || !politica?.id || politica.fija || moviendoPolitica.value) return
+
+  const lista = politicas.value
+  const indice = lista.findIndex((p) => p.id === politica.id)
+  const destino = indice + direccion
+  if (indice < 0 || destino < 0 || destino >= lista.length) return
+
+  const vecina = lista[destino]
+  moviendoPolitica.value = true
+  errorPoliticas.value = ''
+  try {
+    if (!Number.isFinite(politica.orden) || !Number.isFinite(vecina.orden)) {
+      await normalizarOrdenPoliticas()
+      mostrar('Orden actualizado. Intenta mover de nuevo.')
+      return
+    }
+
+    const lote = writeBatch(db)
+    lote.update(doc(db, 'politicasOperaciones', politica.id), { orden: vecina.orden })
+    lote.update(doc(db, 'politicasOperaciones', vecina.id), { orden: politica.orden })
+    await lote.commit()
+
+    const ordenActual = politica.orden
+    const ordenVecina = vecina.orden
+    politicasExtra.value = politicasExtra.value.map((p) => {
+      if (p.id === politica.id) return { ...p, orden: ordenVecina }
+      if (p.id === vecina.id) return { ...p, orden: ordenActual }
+      return p
+    })
+    mostrar('Orden actualizado.')
+  } catch (e) {
+    console.error('No se pudo cambiar el orden', e)
+    errorPoliticas.value = 'No se pudo cambiar el orden. Revisa las reglas de Firestore.'
+  } finally {
+    moviendoPolitica.value = false
   }
 }
 
@@ -509,16 +630,43 @@ function verFirma(dataUrl) {
         <li v-for="(politica, indice) in politicas" :key="politica.id">
           <span class="politica-numero">{{ indice + 1 }}</span>
           <span class="politica-texto">{{ politica.texto }}</span>
-          <button
-            v-if="auth.esAdmin && !politica.fija"
-            class="politica-eliminar"
-            :disabled="borrandoPolitica === politica.id"
-            title="Eliminar política"
-            aria-label="Eliminar política"
-            @click="borrarPolitica(politica)"
-          >
-            X
-          </button>
+          <div v-if="auth.esAdmin && !politica.fija" class="politica-acciones">
+            <button
+              class="politica-mover"
+              :disabled="indice === 0 || moviendoPolitica"
+              title="Subir política"
+              aria-label="Subir política"
+              @click="moverPolitica(politica, -1)"
+            >
+              ↑
+            </button>
+            <button
+              class="politica-mover"
+              :disabled="indice === politicas.length - 1 || moviendoPolitica"
+              title="Bajar política"
+              aria-label="Bajar política"
+              @click="moverPolitica(politica, 1)"
+            >
+              ↓
+            </button>
+            <button
+              class="politica-editar"
+              title="Editar política"
+              aria-label="Editar política"
+              @click="abrirEditarPolitica(politica)"
+            >
+              ✎
+            </button>
+            <button
+              class="politica-eliminar"
+              :disabled="borrandoPolitica === politica.id"
+              title="Eliminar política"
+              aria-label="Eliminar política"
+              @click="borrarPolitica(politica)"
+            >
+              X
+            </button>
+          </div>
         </li>
       </ul>
       <div v-else class="muro-empty">Todavía no hay políticas publicadas.</div>
@@ -854,11 +1002,15 @@ function verFirma(dataUrl) {
       </form>
     </BaseModal>
 
-    <!-- Nueva política. Solo aparece para el administrador. -->
-    <BaseModal :abierto="modalPolitica" ancho="560px" @cerrar="modalPolitica = false">
-      <h2>Nueva política</h2>
+    <!-- Nueva política o edición. Solo aparece para el administrador. -->
+    <BaseModal :abierto="modalPolitica" ancho="560px" @cerrar="cerrarModalPolitica">
+      <h2>{{ politicaEditando ? 'Editar política' : 'Nueva política' }}</h2>
       <p class="sugerencia-ayuda">
-        Esta política se publica directamente en el Muro. Solo el administrador puede crearla.
+        {{
+          politicaEditando
+            ? 'Los cambios se publican directamente en el Muro.'
+            : 'Esta política se publica directamente en el Muro. Solo el administrador puede crearla.'
+        }}
       </p>
       <form @submit.prevent="guardarPolitica">
         <div class="full">
@@ -867,7 +1019,7 @@ function verFirma(dataUrl) {
             v-model="textoPolitica"
             rows="5"
             maxlength="1500"
-            placeholder="Escribe aquí la nueva política…"
+            placeholder="Escribe aquí la política…"
             required
           />
           <div class="sugerencia-contador">{{ textoPolitica.length }}/1500</div>
@@ -877,11 +1029,17 @@ function verFirma(dataUrl) {
           class="full"
           style="display: flex; gap: 0.5rem; justify-content: flex-end; margin-top: 0.3rem"
         >
-          <button type="button" class="btn btn-outline" @click="modalPolitica = false">
+          <button type="button" class="btn btn-outline" @click="cerrarModalPolitica">
             Cancelar
           </button>
           <button type="submit" class="btn btn-primary" :disabled="guardandoPolitica">
-            {{ guardandoPolitica ? 'Publicando…' : 'Publicar política' }}
+            {{
+              guardandoPolitica
+                ? 'Guardando…'
+                : politicaEditando
+                  ? 'Guardar cambios'
+                  : 'Publicar política'
+            }}
           </button>
         </div>
       </form>
@@ -1225,28 +1383,55 @@ function verFirma(dataUrl) {
   min-width: 0;
 }
 
-.politica-eliminar {
+.politica-acciones {
   flex: 0 0 auto;
   display: inline-flex;
   align-items: center;
+  gap: 0.1rem;
+}
+
+.politica-mover,
+.politica-editar,
+.politica-eliminar {
+  display: inline-flex;
+  align-items: center;
   justify-content: center;
-  width: 1.25rem;
-  height: 1.25rem;
+  width: 1.15rem;
+  height: 1.15rem;
   border: 0;
   border-radius: 50%;
   background: transparent;
   padding: 0;
-  color: #b91c1c;
-  font-size: 0.75rem;
+  font-size: 0.7rem;
   font-weight: 700;
   line-height: 1;
   cursor: pointer;
   opacity: 0.65;
 }
 
+.politica-mover,
+.politica-editar {
+  color: #92400e;
+}
+
+.politica-eliminar {
+  color: #b91c1c;
+}
+
+.politica-mover:hover,
+.politica-editar:hover {
+  background: #fef3c7;
+  opacity: 1;
+}
+
 .politica-eliminar:hover {
   background: #fee2e2;
   opacity: 1;
+}
+
+.politica-mover:disabled {
+  cursor: default;
+  opacity: 0.25;
 }
 
 .politica-eliminar:disabled {

@@ -3,11 +3,11 @@
 ## Estado actual
 
 - Rama de trabajo: `dev`.
-- Último cambio relevante: reglas del buzón y de las políticas publicadas; staging desplegado con aprobación de sugerencias y creación/eliminación de políticas.
+- Último cambio relevante: revisión con texto editable y vista previa, edición de políticas publicadas y orden manual con flechas; staging desplegado.
 - `main` queda intacta hasta validación.
 - Staging desplegado en: `https://clase-alpha-dev.web.app`
 - Producción (sin tocar): `https://prestamo-revision--carro-alpha.web.app`
-- Reglas de Firestore del buzón y de las políticas publicadas; staging con el buzón, la aprobación de sugerencias y la creación de políticas desplegado.
+- Reglas de Firestore del buzón y de las políticas publicadas; staging con el buzón, la revisión de sugerencias, la edición y el orden de políticas desplegado.
 - `npm run lint` y `npm run build` pasan.
 - No se migraron datos de Firestore; los registros viejos se conservan.
 
@@ -19,8 +19,8 @@
 - Vencimiento a 4 días; hoja vencida se abre en blanco.
 - Trazabilidad por referencia, exportar CSV e imprimir.
 - Muro público: selector de vehículos visible para visitantes.
-- Buzón de sugerencias: Lina puede aprobar (publica en el Muro) o eliminar desde Inicio.
-- Políticas del Muro: las 8 base, las aprobadas y las nuevas se guardan en `politicasOperaciones`; solo Lina puede crearlas o eliminarlas desde el Muro.
+- Buzón de sugerencias: Lina puede revisar el texto original, corregirlo con vista previa antes de publicarlo, o eliminar la sugerencia desde Inicio.
+- Políticas del Muro: las 8 base, las aprobadas y las nuevas se guardan en `politicasOperaciones`; solo Lina puede crearlas, editarlas, ordenarlas con flechas o eliminarlas desde el Muro.
 - Préstamos: al registrar hora de entrada queda `Devuelto` automáticamente (Prestamo Carros y Muro).
 
 ## Validar en local
@@ -80,6 +80,8 @@ URLs:
 - [ ] Checklist: una firma por parada, elementos fijos en rojo.
 - [ ] Historial/Trazabilidad sin códigos.
 - [ ] Hoja vencida se abre en blanco.
+- [ ] Buzón: revisar una sugerencia, editar el texto y ver la vista previa antes de publicar.
+- [ ] Muro: editar una política, subirla/bajarla con las flechas y eliminar con la X.
 - [ ] Consola del navegador sin errores rojos.
 
 ## Rollback
@@ -95,7 +97,7 @@ El despliegue no toca Firestore.
 - Producción y merge a `main` solo tras aprobación.
 - Notificaciones, reservas múltiples de invitados, fotos: diferidos.
 - Guardar en Firestore las alertas ocultas de Inicio para que se compartan entre dispositivos. Por ahora se guardan solo en el navegador.
-- Validar en staging con la cuenta real de Lina que puede aprobar/eliminar sugerencias y crear/eliminar políticas.
+- Validar en staging con la cuenta real de Lina que puede revisar/editar/publicar sugerencias y crear/editar/ordenar/eliminar políticas.
 - Probar un envío real desde el Muro.
 - Autorizar y ejecutar el paso a producción.
 - Las 8 políticas base ya se migraron a `politicasOperaciones`; el código solo conserva una copia de respaldo si Firestore falla.

@@ -35,16 +35,24 @@ service cloud.firestore {
       allow read: if true;
 
       allow create: if esAdminOperaciones()
-        && request.resource.data.keys().hasOnly(['texto', 'createdAt'])
+        && request.resource.data.keys().hasOnly(['texto', 'createdAt', 'orden'])
         && request.resource.data.texto is string
         && request.resource.data.texto.size() >= 10
         && request.resource.data.texto.size() <= 1500
-        && request.resource.data.createdAt == request.time;
+        && request.resource.data.createdAt == request.time
+        && (
+          !request.resource.data.keys().hasAny(['orden'])
+          || (request.resource.data.orden is int && request.resource.data.orden > 0)
+        );
 
       allow update: if esAdminOperaciones()
         && request.resource.data.texto is string
         && request.resource.data.texto.size() >= 10
-        && request.resource.data.texto.size() <= 1500;
+        && request.resource.data.texto.size() <= 1500
+        && (
+          !request.resource.data.keys().hasAny(['orden'])
+          || (request.resource.data.orden is int && request.resource.data.orden > 0)
+        );
 
       allow delete: if esAdminOperaciones();
     }

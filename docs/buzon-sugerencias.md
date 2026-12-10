@@ -10,7 +10,7 @@ Se implementó el buzón de sugerencias para las políticas de logística:
 - Solo el administrador puede verlas y eliminarlas.
 - No se publican automáticamente: solo cuando Lina las aprueba.
 
-**Estado actual:** las reglas de Firestore ya se publicaron y el buzón con la aprobación de políticas ya está desplegado en staging.
+**Estado actual:** las reglas de Firestore ya se publicaron y el buzón con la revisión, edición y orden de políticas ya está desplegado en staging.
 
 - Staging: `https://clase-alpha-dev.web.app/muro-publico`
 - Producción: **todavía no se ha tocado**.
@@ -20,12 +20,13 @@ Se implementó el buzón de sugerencias para las políticas de logística:
 
 ### Cómo funciona ahora
 
-- En Inicio, Lina puede **aprobar** o **eliminar** cada sugerencia.
-- Aprobar copia el texto a la colección `politicasOperaciones` y elimina la sugerencia en un solo paso.
+- En Inicio, Lina puede **revisar** o **eliminar** cada sugerencia.
+- Revisar muestra el texto original y una versión editable con vista previa; al publicar, el texto corregido pasa a `politicasOperaciones` y la sugerencia se elimina en un solo paso.
 - Las políticas aprobadas aparecen en el Muro junto a las políticas existentes.
 - Lina también puede crear políticas nuevas desde Inicio o desde el Muro con el botón **+ Nueva política**.
-- En el Muro, cada política tiene un botón de eliminar visible solo para Lina.
-- Los visitantes pueden seguir enviando sugerencias, pero no pueden publicar, modificar ni eliminar políticas.
+- En el Muro, Lina puede **editar** el texto de una política, cambiar su orden con las flechas **↑/↓** y eliminarla con la **X**.
+- Las políticas conservan un orden manual; las nuevas se agregan al final.
+- Los visitantes pueden seguir enviando sugerencias, pero no pueden publicar, modificar, ordenar ni eliminar políticas.
 
 ---
 
@@ -122,16 +123,24 @@ service cloud.firestore {
       allow read: if true;
 
       allow create: if esAdminOperaciones()
-        && request.resource.data.keys().hasOnly(['texto', 'createdAt'])
+        && request.resource.data.keys().hasOnly(['texto', 'createdAt', 'orden'])
         && request.resource.data.texto is string
         && request.resource.data.texto.size() >= 10
         && request.resource.data.texto.size() <= 1500
-        && request.resource.data.createdAt == request.time;
+        && request.resource.data.createdAt == request.time
+        && (
+          !request.resource.data.keys().hasAny(['orden'])
+          || (request.resource.data.orden is int && request.resource.data.orden > 0)
+        );
 
       allow update: if esAdminOperaciones()
         && request.resource.data.texto is string
         && request.resource.data.texto.size() >= 10
-        && request.resource.data.texto.size() <= 1500;
+        && request.resource.data.texto.size() <= 1500
+        && (
+          !request.resource.data.keys().hasAny(['orden'])
+          || (request.resource.data.orden is int && request.resource.data.orden > 0)
+        );
 
       allow delete: if esAdminOperaciones();
     }
@@ -173,16 +182,18 @@ El archivo completo quedó en `docs/reglas-firestore-propuestas.txt` y también 
 | Visitante anónimo intenta editar una sugerencia | Denegado |
 | Visitante anónimo intenta borrar una sugerencia | Denegado |
 | Lina lee las sugerencias | Permitido |
-| Lina aprueba una sugerencia | Crea la política y borra la sugerencia |
+| Lina revisa, corrige y publica una sugerencia | Crea la política con el texto editado y borra la sugerencia |
 | Lina elimina una sugerencia | Permitido |
 | Lina crea una política desde Inicio o el Muro | Permitido |
+| Lina edita una política publicada | Permitido |
+| Lina sube o baja una política | Permitido |
 | Lina elimina una política desde el Muro | Permitido |
 | Visitante anónimo intenta crear una política | Denegado |
 | Visitante anónimo intenta eliminar una política | Denegado |
 | Texto vacío o de menos de 10 caracteres | Denegado |
 | Envío con un campo extra | Denegado |
 
-No se crearon sugerencias ni políticas de prueba en la base compartida. Las 8 políticas base se migraron como datos reales para poder eliminarlas desde el Muro. Falta validar con la cuenta real de Lina que puede aprobar, eliminar y crear.
+No se crearon sugerencias ni políticas de prueba en la base compartida. Las 8 políticas base se migraron como datos reales para poder eliminarlas desde el Muro y se les asignó un orden inicial. Falta validar con la cuenta real de Lina que puede revisar, editar, ordenar, eliminar y crear.
 
 ---
 
@@ -229,11 +240,11 @@ A futuro sigue siendo recomendable separar staging y producción en proyectos de
 - Campos del buzón: `texto`, `createdAt`
 - Lectura y eliminación del buzón: solo `operacionesclasealpha@gmail.com`
 - Creación del buzón: cualquier visitante con sesión, incluida la sesión anónima del Muro
-- Al aprobar, el texto pasa a `politicasOperaciones` y la sugerencia se elimina en un lote.
+- Al revisar y publicar, el texto corregido pasa a `politicasOperaciones` y la sugerencia se elimina en un lote.
 - Colección de políticas publicadas: `politicasOperaciones`
-- Campos de políticas: `texto`, `createdAt`
+- Campos de políticas: `texto`, `createdAt`, `orden` y `updatedAt` cuando se edita.
 - Lectura de políticas: pública, para que se vean en el Muro.
-- Creación, edición y eliminación de políticas: solo `operacionesclasealpha@gmail.com`
+- Creación, edición, orden y eliminación de políticas: solo `operacionesclasealpha@gmail.com`
 - Si algún día cambia `VITE_ADMIN_EMAIL`, hay que actualizar el correo en `firestore.rules`.
 - Las 8 políticas base se migraron a `politicasOperaciones` para que Lina también pueda eliminarlas.
 - El código conserva una copia de las 8 políticas base solo como respaldo si Firestore no responde.

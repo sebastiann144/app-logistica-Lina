@@ -15,6 +15,7 @@ import {
   doc,
   eliminar,
   listar,
+  listarTodos,
   serverTimestamp,
   writeBatch,
 } from '@/services/firestore'
@@ -55,7 +56,10 @@ const sugerencias = ref([])
 const cargandoSugerencias = ref(false)
 const errorSugerencias = ref('')
 const modalSugerencias = ref(false)
-const aprobandoSugerencia = ref('')
+const sugerenciaAprobando = ref(null)
+const textoAprobacion = ref('')
+const publicandoAprobacion = ref(false)
+const errorAprobacion = ref('')
 const modalPolitica = ref(false)
 const textoPolitica = ref('')
 const guardandoPolitica = ref(false)
@@ -89,9 +93,39 @@ async function cargarSugerencias() {
   }
 }
 
+function volverAListaSugerencias() {
+  sugerenciaAprobando.value = null
+  textoAprobacion.value = ''
+  errorAprobacion.value = ''
+}
+
 function abrirSugerencias() {
+  volverAListaSugerencias()
   modalSugerencias.value = true
   cargarSugerencias()
+}
+
+function cerrarSugerencias() {
+  modalSugerencias.value = false
+  volverAListaSugerencias()
+}
+
+// Revisar permite corregir el texto antes de publicarlo en el Muro.
+function abrirAprobacion(s) {
+  if (!auth.esAdmin) return
+  sugerenciaAprobando.value = s
+  textoAprobacion.value = s.texto || ''
+  errorAprobacion.value = ''
+}
+
+// Las políticas nuevas van al final del orden actual.
+async function siguienteOrdenPolitica() {
+  const lista = await listarTodos('politicasOperaciones')
+  const mayor = lista.reduce((maximo, politica) => {
+    const orden = Number(politica.orden)
+    return Number.isFinite(orden) ? Math.max(maximo, orden) : maximo
+  }, 0)
+  return mayor + 1
 }
 
 // Lina también puede publicar una política directamente desde Inicio.
@@ -118,7 +152,8 @@ async function guardarPolitica() {
 
   guardandoPolitica.value = true
   try {
-    await crear('politicasOperaciones', { texto })
+    const orden = await siguienteOrdenPolitica()
+    await crear('politicasOperaciones', { texto, orden })
     modalPolitica.value = false
     textoPolitica.value = ''
     mostrar('Política publicada en el Muro.')
@@ -130,25 +165,40 @@ async function guardarPolitica() {
   }
 }
 
-// Aprobar publica el texto en el Muro y descarta la sugerencia en un solo paso.
-async function aprobarSugerencia(s) {
-  if (!auth.esAdmin) return
-  if (!confirm('¿Aprobar esta sugerencia y publicarla en el Muro?')) return
-  errorSugerencias.value = ''
-  aprobandoSugerencia.value = s.id
+// Publica el texto revisado en el Muro y descarta la sugerencia en un solo paso.
+async function publicarAprobacion() {
+  if (!auth.esAdmin || !sugerenciaAprobando.value) return
+
+  const texto = textoAprobacion.value.trim()
+  errorAprobacion.value = ''
+
+  if (texto.length < 10) {
+    errorAprobacion.value = 'Escribe al menos 10 caracteres.'
+    return
+  }
+  if (texto.length > 1500) {
+    errorAprobacion.value = 'La política no puede pasar de 1500 caracteres.'
+    return
+  }
+
+  publicandoAprobacion.value = true
   try {
+    const orden = await siguienteOrdenPolitica()
     const lote = writeBatch(db)
     const nuevaPolitica = doc(collection(db, 'politicasOperaciones'))
-    lote.set(nuevaPolitica, { texto: s.texto, createdAt: serverTimestamp() })
-    lote.delete(doc(db, 'sugerenciasPoliticas', s.id))
+    lote.set(nuevaPolitica, { texto, createdAt: serverTimestamp(), orden })
+    lote.delete(doc(db, 'sugerenciasPoliticas', sugerenciaAprobando.value.id))
     await lote.commit()
-    sugerencias.value = sugerencias.value.filter((item) => item.id !== s.id)
-    mostrar('Sugerencia aprobada y publicada en el Muro.')
+    sugerencias.value = sugerencias.value.filter(
+      (item) => item.id !== sugerenciaAprobando.value.id,
+    )
+    volverAListaSugerencias()
+    mostrar('Sugerencia publicada en el Muro.')
   } catch (e) {
-    console.error('No se pudo aprobar la sugerencia', e)
-    errorSugerencias.value = 'No se pudo aprobar. Revisa las reglas de Firestore.'
+    console.error('No se pudo publicar la sugerencia', e)
+    errorAprobacion.value = 'No se pudo publicar. Revisa las reglas de Firestore.'
   } finally {
-    aprobandoSugerencia.value = ''
+    publicandoAprobacion.value = false
   }
 }
 
@@ -469,47 +519,92 @@ async function confirmarReserva(r) {
     </div>
 
     <!-- Todas las sugerencias, solo para administración. -->
-    <BaseModal :abierto="modalSugerencias" ancho="680px" @cerrar="modalSugerencias = false">
-      <div class="sugerencias-modal-head">
-        <h2>Sugerencias para las políticas</h2>
-        <button class="btn btn-sm btn-outline" :disabled="cargandoSugerencias" @click="cargarSugerencias">
-          {{ cargandoSugerencias ? 'Actualizando…' : 'Actualizar' }}
-        </button>
-      </div>
-      <p class="sugerencias-nota">
-        Solo visible para administración. Aprobar publica el texto en el Muro y descarta la
-        sugerencia. Eliminar solo la descarta.
-      </p>
+    <BaseModal :abierto="modalSugerencias" ancho="680px" @cerrar="cerrarSugerencias">
+      <template v-if="sugerenciaAprobando">
+        <div class="sugerencias-modal-head">
+          <h2>Revisar y publicar</h2>
+          <button class="btn btn-sm btn-outline" @click="volverAListaSugerencias">
+            Volver
+          </button>
+        </div>
+        <p class="sugerencias-nota">
+          Corrige la ortografía o ajusta la idea antes de publicarla. El texto original se
+          conserva hasta que confirmes.
+        </p>
 
-      <div v-if="cargandoSugerencias" class="empty">Cargando sugerencias…</div>
-
-      <div v-else-if="errorSugerencias">
-        <p class="aviso-inline aviso-error">{{ errorSugerencias }}</p>
-        <button class="btn btn-sm btn-outline" @click="cargarSugerencias">Reintentar</button>
-      </div>
-
-      <div v-else-if="!sugerencias.length" class="empty">Todavía no hay sugerencias.</div>
-
-      <div v-else class="sugerencias-lista">
-        <article v-for="s in sugerencias" :key="s.id" class="sugerencia-item">
-          <p>{{ s.texto }}</p>
-          <div class="sugerencia-meta">
-            <small>{{ fechaSugerencia(s) }}</small>
-            <div class="sugerencia-botones">
-              <button
-                class="btn btn-sm btn-success"
-                :disabled="aprobandoSugerencia === s.id"
-                @click="aprobarSugerencia(s)"
-              >
-                {{ aprobandoSugerencia === s.id ? 'Aprobando…' : 'Aprobar' }}
-              </button>
-              <button class="btn btn-sm btn-outline" @click="borrarSugerencia(s)">
-                Eliminar
-              </button>
-            </div>
+        <div class="aprobacion-grid">
+          <div class="aprobacion-original">
+            <label>Texto original</label>
+            <p>{{ sugerenciaAprobando.texto }}</p>
           </div>
-        </article>
-      </div>
+          <div>
+            <label>Texto que se publicará</label>
+            <textarea v-model="textoAprobacion" rows="6" maxlength="1500" required />
+            <div class="sugerencia-contador">{{ textoAprobacion.length }}/1500</div>
+          </div>
+        </div>
+
+        <div class="aprobacion-preview">
+          <small>Vista previa en el Muro</small>
+          <p>{{ textoAprobacion || 'Escribe el texto que se publicará.' }}</p>
+        </div>
+
+        <p v-if="errorAprobacion" class="aviso-inline aviso-error">{{ errorAprobacion }}</p>
+
+        <div class="aprobacion-acciones">
+          <button class="btn btn-outline" @click="volverAListaSugerencias">Cancelar</button>
+          <button
+            class="btn btn-success"
+            :disabled="publicandoAprobacion"
+            @click="publicarAprobacion"
+          >
+            {{ publicandoAprobacion ? 'Publicando…' : 'Publicar en el Muro' }}
+          </button>
+        </div>
+      </template>
+
+      <template v-else>
+        <div class="sugerencias-modal-head">
+          <h2>Sugerencias para las políticas</h2>
+          <button
+            class="btn btn-sm btn-outline"
+            :disabled="cargandoSugerencias"
+            @click="cargarSugerencias"
+          >
+            {{ cargandoSugerencias ? 'Actualizando…' : 'Actualizar' }}
+          </button>
+        </div>
+        <p class="sugerencias-nota">
+          Solo visible para administración. Revisar permite corregir el texto antes de publicarlo.
+          Eliminar solo descarta la sugerencia.
+        </p>
+
+        <div v-if="cargandoSugerencias" class="empty">Cargando sugerencias…</div>
+
+        <div v-else-if="errorSugerencias">
+          <p class="aviso-inline aviso-error">{{ errorSugerencias }}</p>
+          <button class="btn btn-sm btn-outline" @click="cargarSugerencias">Reintentar</button>
+        </div>
+
+        <div v-else-if="!sugerencias.length" class="empty">Todavía no hay sugerencias.</div>
+
+        <div v-else class="sugerencias-lista">
+          <article v-for="s in sugerencias" :key="s.id" class="sugerencia-item">
+            <p>{{ s.texto }}</p>
+            <div class="sugerencia-meta">
+              <small>{{ fechaSugerencia(s) }}</small>
+              <div class="sugerencia-botones">
+                <button class="btn btn-sm btn-success" @click="abrirAprobacion(s)">
+                  Revisar
+                </button>
+                <button class="btn btn-sm btn-outline" @click="borrarSugerencia(s)">
+                  Eliminar
+                </button>
+              </div>
+            </div>
+          </article>
+        </div>
+      </template>
     </BaseModal>
 
     <!-- Nueva política, solo para administración. -->
@@ -614,6 +709,57 @@ async function confirmarReserva(r) {
   color: #9ca3af;
   font-size: 0.7rem;
   text-align: right;
+}
+
+.aprobacion-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.75rem;
+  margin-top: 0.8rem;
+}
+
+.aprobacion-original {
+  padding: 0.7rem 0.8rem;
+  border: 1px solid #fde68a;
+  border-radius: 10px;
+  background: #fffbeb;
+}
+
+.aprobacion-original p {
+  margin: 0.3rem 0 0;
+  color: #374151;
+  font-size: 0.8rem;
+  line-height: 1.45;
+  white-space: pre-wrap;
+}
+
+.aprobacion-preview {
+  margin-top: 0.75rem;
+  padding: 0.7rem 0.8rem;
+  border: 1px dashed #f59e0b;
+  border-radius: 10px;
+  background: #fffdf5;
+}
+
+.aprobacion-preview small {
+  color: #9ca3af;
+  font-size: 0.68rem;
+}
+
+.aprobacion-preview p {
+  margin: 0.3rem 0 0;
+  color: #78350f;
+  font-size: 0.8rem;
+  line-height: 1.45;
+  white-space: pre-wrap;
+}
+
+.aprobacion-acciones {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+  margin-top: 0.8rem;
 }
 
 .sugerencias-modal-head {
@@ -728,6 +874,10 @@ async function confirmarReserva(r) {
 
   .home-col-sugerencias {
     grid-column: auto;
+  }
+
+  .aprobacion-grid {
+    grid-template-columns: 1fr;
   }
 }
 </style>
