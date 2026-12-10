@@ -67,6 +67,110 @@ const resumen = computed(() => ({
   atrasados: prestamos.value.filter((p) => estadoPrestamo(p).texto === 'Atrasado').length,
 }))
 
+// ---------------------------------------------------------------
+// Agrupación por mes
+// ---------------------------------------------------------------
+const MESES = [
+  'Enero',
+  'Febrero',
+  'Marzo',
+  'Abril',
+  'Mayo',
+  'Junio',
+  'Julio',
+  'Agosto',
+  'Septiembre',
+  'Octubre',
+  'Noviembre',
+  'Diciembre',
+]
+
+// Toma los primeros 7 caracteres de una fecha ISO (AAAA-MM).
+function claveMes(fecha) {
+  const texto = String(fecha || '').slice(0, 7)
+  return /^\d{4}-\d{2}$/.test(texto) ? texto : 'sin-fecha'
+}
+
+function etiquetaMes(clave) {
+  if (clave === 'sin-fecha') return 'Sin fecha'
+  const [anio, mes] = clave.split('-')
+  const nombre = MESES[Number(mes) - 1]
+  return nombre ? `${nombre} ${anio}` : 'Sin fecha'
+}
+
+function valorFecha(item, campoFecha, campoHora) {
+  return `${item[campoFecha] || ''}T${item[campoHora] || '00:00'}`
+}
+
+// Agrupa y ordena los meses del más reciente al más antiguo. Dentro de cada
+// mes, lo último programado o registrado queda primero.
+function agruparPorMes(lista, campoFecha, campoHora) {
+  const grupos = new Map()
+  lista.forEach((item) => {
+    const clave = claveMes(item[campoFecha])
+    if (!grupos.has(clave)) grupos.set(clave, [])
+    grupos.get(clave).push(item)
+  })
+
+  return [...grupos.entries()]
+    .sort(([a], [b]) => {
+      if (a === 'sin-fecha') return 1
+      if (b === 'sin-fecha') return -1
+      return b.localeCompare(a)
+    })
+    .map(([clave, items]) => ({
+      clave,
+      etiqueta: etiquetaMes(clave),
+      items: [...items].sort((a, b) =>
+        valorFecha(b, campoFecha, campoHora).localeCompare(valorFecha(a, campoFecha, campoHora)),
+      ),
+    }))
+}
+
+const gruposReservas = computed(() =>
+  agruparPorMes(reservas.value, 'fecha', 'hora').map((grupo) => ({
+    ...grupo,
+    pendientes: grupo.items.filter((r) => r.estado !== 'Solicitado').length,
+    confirmadas: grupo.items.filter((r) => r.estado === 'Solicitado').length,
+  })),
+)
+
+const gruposPrestamos = computed(() =>
+  agruparPorMes(prestamos.value, 'fechaSalida', 'horaSalida').map((grupo) => ({
+    ...grupo,
+    enUso: grupo.items.filter((p) => p.estado === 'En uso').length,
+    devueltos: grupo.items.filter((p) => p.estado === 'Devuelto').length,
+    atrasados: grupo.items.filter((p) => estadoPrestamo(p).texto === 'Atrasado').length,
+  })),
+)
+
+// El mes actual arranca abierto en reservas para no perder de vista lo próximo.
+// Los préstamos quedan cerrados y se abren solo cuando se necesitan.
+const reservasAbiertas = ref(new Set([claveMes(hoy())]))
+const prestamosAbiertos = ref(new Set())
+
+function estaAbiertoReservas(clave) {
+  return reservasAbiertas.value.has(clave)
+}
+
+function alternarReservas(clave) {
+  const abiertos = new Set(reservasAbiertas.value)
+  if (abiertos.has(clave)) abiertos.delete(clave)
+  else abiertos.add(clave)
+  reservasAbiertas.value = abiertos
+}
+
+function estaAbiertoPrestamos(clave) {
+  return prestamosAbiertos.value.has(clave)
+}
+
+function alternarPrestamos(clave) {
+  const abiertos = new Set(prestamosAbiertos.value)
+  if (abiertos.has(clave)) abiertos.delete(clave)
+  else abiertos.add(clave)
+  prestamosAbiertos.value = abiertos
+}
+
 // Modales
 const modalPrestamo = ref(false)
 const modalReserva = ref(false)
@@ -326,7 +430,7 @@ async function eliminarReserva(r) {
       </div>
     </section>
 
-    <!-- Reservas -->
+    <!-- Reservas agrupadas por mes -->
     <section class="pc-section">
       <div class="pc-section-head">
         <div>
@@ -335,54 +439,87 @@ async function eliminarReserva(r) {
         </div>
         <span class="pc-count">{{ resumen.pendientes }} pendientes</span>
       </div>
-      <div v-if="!reservas.length" class="pc-empty">📅 No hay reservas.</div>
-      <div v-else class="table-wrap">
-        <table>
-          <thead>
-            <tr>
-              <th>Solicitante</th>
-              <th>Vehículo</th>
-              <th>Fecha</th>
-              <th>Hora</th>
-              <th>Estado</th>
-              <th v-if="auth.esAdmin">Acciones</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr v-for="r in reservas" :key="r.id">
-              <td><strong>{{ r.solicitante }}</strong></td>
-              <td>{{ placaDe(r) }}</td>
-              <td>{{ r.fecha }}</td>
-              <td>{{ r.hora }}</td>
-              <td>
-                <span
-                  class="badge"
-                  :class="r.estado === 'Solicitado' ? 'badge-green' : 'badge-yellow'"
-                >
-                  {{ r.estado === 'Solicitado' ? 'Solicitado' : 'Pendiente' }}
-                </span>
-              </td>
-              <td v-if="auth.esAdmin">
-                <div class="pc-actions">
-                  <button
-                    v-if="r.estado !== 'Solicitado'"
-                    class="btn btn-sm btn-outline"
-                    style="color:#065f46;border-color:#065f46"
-                    @click="confirmarReserva(r)"
-                  >
-                    ✓ Confirmar
-                  </button>
-                  <button class="btn btn-sm btn-outline" @click="abrirModalReserva(r)">Editar</button>
-                  <button class="btn btn-sm btn-danger" @click="eliminarReserva(r)">Eliminar</button>
-                </div>
-              </td>
-            </tr>
-          </tbody>
-        </table>
+      <div v-if="!gruposReservas.length" class="pc-empty">📅 No hay reservas.</div>
+      <div v-else class="pc-month-grid">
+        <article
+          v-for="grupo in gruposReservas"
+          :key="grupo.clave"
+          class="pc-month-card"
+          :class="{ abierto: estaAbiertoReservas(grupo.clave) }"
+        >
+          <button
+            type="button"
+            class="pc-month-head"
+            :aria-expanded="estaAbiertoReservas(grupo.clave)"
+            @click="alternarReservas(grupo.clave)"
+          >
+            <span class="pc-month-title">
+              <span class="pc-month-chevron">▸</span>
+              <strong>{{ grupo.etiqueta }}</strong>
+              <span class="pc-month-count">
+                {{ grupo.items.length }} reserva{{ grupo.items.length === 1 ? '' : 's' }}
+              </span>
+            </span>
+            <span class="pc-month-meta">
+              <span class="pc-mini pc-mini-amber">{{ grupo.pendientes }} pendientes</span>
+              <span class="pc-mini pc-mini-green">{{ grupo.confirmadas }} confirmadas</span>
+            </span>
+          </button>
+          <div v-show="estaAbiertoReservas(grupo.clave)" class="pc-month-body">
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Solicitante</th>
+                    <th>Vehículo</th>
+                    <th>Fecha</th>
+                    <th>Hora</th>
+                    <th>Estado</th>
+                    <th v-if="auth.esAdmin">Acciones</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr v-for="r in grupo.items" :key="r.id">
+                    <td><strong>{{ r.solicitante }}</strong></td>
+                    <td>{{ placaDe(r) }}</td>
+                    <td>{{ r.fecha }}</td>
+                    <td>{{ r.hora }}</td>
+                    <td>
+                      <span
+                        class="badge"
+                        :class="r.estado === 'Solicitado' ? 'badge-green' : 'badge-yellow'"
+                      >
+                        {{ r.estado === 'Solicitado' ? 'Solicitado' : 'Pendiente' }}
+                      </span>
+                    </td>
+                    <td v-if="auth.esAdmin">
+                      <div class="pc-actions">
+                        <button
+                          v-if="r.estado !== 'Solicitado'"
+                          class="btn btn-sm btn-outline"
+                          style="color:#065f46;border-color:#065f46"
+                          @click="confirmarReserva(r)"
+                        >
+                          ✓ Confirmar
+                        </button>
+                        <button class="btn btn-sm btn-outline" @click="abrirModalReserva(r)">
+                          Editar
+                        </button>
+                        <button class="btn btn-sm btn-danger" @click="eliminarReserva(r)">
+                          Eliminar
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </article>
       </div>
     </section>
 
-    <!-- Préstamos registrados -->
+    <!-- Préstamos registrados agrupados por mes -->
     <section class="pc-section">
       <div class="pc-section-head">
         <div>
@@ -391,49 +528,83 @@ async function eliminarReserva(r) {
         </div>
         <span class="pc-count">{{ prestamos.length }} registros</span>
       </div>
-      <div v-if="!prestamos.length" class="pc-empty">📖 No hay préstamos registrados.</div>
-      <div v-else class="table-wrap">
-        <table>
-          <thead>
-            <tr>
-              <th>Salida</th>
-              <th>Hora</th>
-              <th>Vehículo</th>
-              <th>Solicitante</th>
-              <th>Entrada</th>
-              <th>Hora</th>
-              <th>Estado</th>
-              <th>Acciones</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr v-for="p in prestamos" :key="p.id">
-              <td>{{ p.fechaSalida }}</td>
-              <td>{{ p.horaSalida || '-' }}</td>
-              <td><strong>{{ placaDe(p) }}</strong></td>
-              <td>{{ p.solicitante }}</td>
-              <td>{{ p.fechaEntrada || '-' }}</td>
-              <td>{{ p.horaEntrada || '-' }}</td>
-              <td>
-                <span class="badge" :class="estadoPrestamo(p).clase">
-                  {{ estadoPrestamo(p).texto }}
-                </span>
-              </td>
-              <td>
-                <div class="pc-actions">
-                  <button class="btn btn-sm btn-outline" @click="abrirModalPrestamo(p)">Editar</button>
-                  <button
-                    v-if="auth.esAdmin"
-                    class="btn btn-sm btn-danger"
-                    @click="eliminarPrestamo(p)"
-                  >
-                    Eliminar
-                  </button>
-                </div>
-              </td>
-            </tr>
-          </tbody>
-        </table>
+      <div v-if="!gruposPrestamos.length" class="pc-empty">📖 No hay préstamos registrados.</div>
+      <div v-else class="pc-month-grid">
+        <article
+          v-for="grupo in gruposPrestamos"
+          :key="grupo.clave"
+          class="pc-month-card"
+          :class="{ abierto: estaAbiertoPrestamos(grupo.clave) }"
+        >
+          <button
+            type="button"
+            class="pc-month-head"
+            :aria-expanded="estaAbiertoPrestamos(grupo.clave)"
+            @click="alternarPrestamos(grupo.clave)"
+          >
+            <span class="pc-month-title">
+              <span class="pc-month-chevron">▸</span>
+              <strong>{{ grupo.etiqueta }}</strong>
+              <span class="pc-month-count">
+                {{ grupo.items.length }} registro{{ grupo.items.length === 1 ? '' : 's' }}
+              </span>
+            </span>
+            <span class="pc-month-meta">
+              <span class="pc-mini pc-mini-blue">{{ grupo.enUso }} en uso</span>
+              <span class="pc-mini pc-mini-green">{{ grupo.devueltos }} devueltos</span>
+              <span v-if="grupo.atrasados" class="pc-mini pc-mini-red">
+                {{ grupo.atrasados }} atrasados
+              </span>
+            </span>
+          </button>
+          <div v-show="estaAbiertoPrestamos(grupo.clave)" class="pc-month-body">
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Salida</th>
+                    <th>Hora</th>
+                    <th>Vehículo</th>
+                    <th>Solicitante</th>
+                    <th>Entrada</th>
+                    <th>Hora</th>
+                    <th>Estado</th>
+                    <th>Acciones</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr v-for="p in grupo.items" :key="p.id">
+                    <td>{{ p.fechaSalida }}</td>
+                    <td>{{ p.horaSalida || '-' }}</td>
+                    <td><strong>{{ placaDe(p) }}</strong></td>
+                    <td>{{ p.solicitante }}</td>
+                    <td>{{ p.fechaEntrada || '-' }}</td>
+                    <td>{{ p.horaEntrada || '-' }}</td>
+                    <td>
+                      <span class="badge" :class="estadoPrestamo(p).clase">
+                        {{ estadoPrestamo(p).texto }}
+                      </span>
+                    </td>
+                    <td>
+                      <div class="pc-actions">
+                        <button class="btn btn-sm btn-outline" @click="abrirModalPrestamo(p)">
+                          Editar
+                        </button>
+                        <button
+                          v-if="auth.esAdmin"
+                          class="btn btn-sm btn-danger"
+                          @click="eliminarPrestamo(p)"
+                        >
+                          Eliminar
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </article>
       </div>
     </section>
 
@@ -645,6 +816,108 @@ async function eliminarReserva(r) {
   color: #0f3460;
 }
 
+/* Tarjetas por mes: cerradas ocupan poco y al abrirse usan todo el ancho. */
+.pc-month-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+  gap: 0.7rem;
+  align-items: start;
+}
+.pc-month-card {
+  border: 1px solid #e5e7eb;
+  border-radius: 12px;
+  background: #fff;
+  overflow: hidden;
+  transition:
+    box-shadow 0.15s ease,
+    border-color 0.15s ease;
+}
+.pc-month-card.abierto {
+  grid-column: 1 / -1;
+  border-color: #bfdbfe;
+  box-shadow: 0 6px 18px rgba(15, 52, 96, 0.08);
+}
+.pc-month-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem;
+  width: 100%;
+  padding: 0.7rem 0.8rem;
+  border: 0;
+  background: #f8fafc;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.pc-month-head:hover {
+  background: #f1f5f9;
+}
+.pc-month-card.abierto .pc-month-head {
+  background: #eff6ff;
+  border-bottom: 1px solid #dbeafe;
+}
+.pc-month-title {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  min-width: 0;
+  flex-wrap: wrap;
+  color: #0f3460;
+}
+.pc-month-title strong {
+  font-size: 0.88rem;
+}
+.pc-month-count {
+  color: #64748b;
+  font-size: 0.7rem;
+  white-space: nowrap;
+}
+.pc-month-chevron {
+  display: inline-block;
+  color: #2563eb;
+  font-size: 0.85rem;
+  line-height: 1;
+  transition: transform 0.15s ease;
+}
+.pc-month-card.abierto .pc-month-chevron {
+  transform: rotate(90deg);
+}
+.pc-month-meta {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.3rem;
+  flex-wrap: wrap;
+}
+.pc-mini {
+  padding: 0.15rem 0.45rem;
+  border-radius: 999px;
+  font-size: 0.64rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.pc-mini-amber {
+  background: #fef3c7;
+  color: #92400e;
+}
+.pc-mini-green {
+  background: #d1fae5;
+  color: #065f46;
+}
+.pc-mini-blue {
+  background: #dbeafe;
+  color: #1e40af;
+}
+.pc-mini-red {
+  background: #fee2e2;
+  color: #991b1b;
+}
+.pc-month-body {
+  padding: 0.2rem 0.65rem 0.65rem;
+}
+
 :deep(table) {
   width: 100%;
   border-collapse: collapse;
@@ -695,6 +968,13 @@ async function eliminarReserva(r) {
   }
   .pc-stats {
     grid-template-columns: 1fr;
+  }
+  .pc-month-head {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+  .pc-month-meta {
+    justify-content: flex-start;
   }
 }
 </style>

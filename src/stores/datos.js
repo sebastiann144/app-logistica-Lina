@@ -3,7 +3,7 @@
 // Firestore manda: en localStorage solo se guardan borradores de formularios.
 import { ref } from 'vue'
 import { defineStore } from 'pinia'
-import { listar, listarTodos } from '@/services/firestore'
+import { collection, db, listarTodos, onSnapshot } from '@/services/firestore'
 import { normalizarInventario } from '@/utils/inventario'
 
 export const COLECCIONES = [
@@ -72,12 +72,34 @@ export const useDatosStore = defineStore('datos', () => {
     return refs[nombre] || null
   }
 
-  // Algunos registros antiguos no tienen `createdAt`; ordenar por ese campo los
-  // dejaría fuera de los contadores.
-  function cargarColeccion(nombre) {
-    return ['checklistDespachoRutas', 'checklistRutas'].includes(nombre)
-      ? listarTodos(nombre)
-      : listar(nombre)
+  // Las colecciones del checklist se dejan tal como llegan; el resto se ordena
+  // por fecha de creación, pero sin descartar registros antiguos sin fecha.
+  const SIN_ORDENAR = ['checklistDespachoRutas', 'checklistRutas']
+
+  function milisegundosFecha(valor) {
+    if (!valor) return 0
+    if (typeof valor.toMillis === 'function') return valor.toMillis()
+    if (typeof valor.seconds === 'number') return valor.seconds * 1000
+    const fecha = new Date(valor)
+    return Number.isNaN(fecha.getTime()) ? 0 : fecha.getTime()
+  }
+
+  function ordenarColeccion(lista) {
+    return [...lista].sort((a, b) => {
+      const diferencia = milisegundosFecha(a.createdAt) - milisegundosFecha(b.createdAt)
+      if (diferencia !== 0) return diferencia
+      return String(a.id || '').localeCompare(String(b.id || ''))
+    })
+  }
+
+  function prepararColeccion(nombre, lista) {
+    return SIN_ORDENAR.includes(nombre) ? lista : ordenarColeccion(lista)
+  }
+
+  // Se leen todos los documentos, no solo los que tienen `createdAt`, para que
+  // reservas y préstamos antiguos también aparezcan en Inicio y en las alertas.
+  async function cargarColeccion(nombre) {
+    return prepararColeccion(nombre, await listarTodos(nombre))
   }
 
   function aplicar(nombre, arr) {
@@ -99,7 +121,35 @@ export const useDatosStore = defineStore('datos', () => {
     await Promise.all(nombres.map((n) => recargar(n)))
   }
 
+  // Escuchas en tiempo real: si otra persona crea una reserva o si cambia un
+  // dato que genera alertas, Inicio y el menú se actualizan sin recargar.
+  const suscripciones = new Map()
+
+  function detenerTiempoReal() {
+    suscripciones.forEach((cancelar) => cancelar())
+    suscripciones.clear()
+  }
+
+  function iniciarTiempoReal() {
+    if (suscripciones.size) return
+
+    COLECCIONES.forEach((nombre) => {
+      const cancelar = onSnapshot(
+        collection(db, nombre),
+        (snapshot) => {
+          const lista = snapshot.docs.map((d) => ({ id: d.id, ...d.data() }))
+          aplicar(nombre, prepararColeccion(nombre, lista))
+        },
+        (e) => {
+          console.warn(`No se pudo escuchar la coleccion "${nombre}"`, e)
+        },
+      )
+      suscripciones.set(nombre, cancelar)
+    })
+  }
+
   async function cargarTodo() {
+    detenerTiempoReal()
     cargando.value = true
     error.value = ''
     const resultados = await Promise.allSettled(COLECCIONES.map((n) => cargarColeccion(n)))
@@ -114,6 +164,7 @@ export const useDatosStore = defineStore('datos', () => {
     })
     cargando.value = false
     cargado.value = true
+    iniciarTiempoReal()
   }
 
   return {

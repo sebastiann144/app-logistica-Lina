@@ -32,7 +32,7 @@ const router = createRouter({
       path: '/prestamo-carros',
       name: 'prestamo-carros',
       component: () => import('@/views/PrestamoCarrosView.vue'),
-      meta: { requiere: 'admin', filtroVehiculo: true },
+      meta: { requiere: 'admin', filtroVehiculo: true, anchoCompleto: true },
     },
     {
       path: '/prestamo-equipos',

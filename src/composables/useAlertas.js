@@ -28,6 +28,15 @@ function guardarAlertasOcultas() {
   }
 }
 
+// Si Lina oculta una alerta en otra pestaña, el menú y la vista se enteran.
+if (typeof window !== 'undefined') {
+  window.addEventListener('storage', (evento) => {
+    if (evento.key === ALERTAS_OCULTAS_KEY || evento.key === null) {
+      alertasOcultas.value = leerAlertasOcultas()
+    }
+  })
+}
+
 export function useAlertas() {
   const datos = useDatosStore()
   const filtro = useFiltroStore()

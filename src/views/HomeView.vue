@@ -2,7 +2,7 @@
 // Panel de monitoreo: reservas pendientes y alertas operativas.
 // El admin confirma las reservas; las alertas se agrupan por categoría.
 // El filtro global por vehículo también se aplica aquí.
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, onUnmounted, ref } from 'vue'
 import AvisoToast from '@/components/ui/AvisoToast.vue'
 import BaseModal from '@/components/ui/BaseModal.vue'
 import { useAlertas } from '@/composables/useAlertas'
@@ -14,8 +14,8 @@ import {
   db,
   doc,
   eliminar,
-  listar,
   listarTodos,
+  onSnapshot,
   serverTimestamp,
   writeBatch,
 } from '@/services/firestore'
@@ -78,13 +78,61 @@ function fechaSugerencia(s) {
   return Number.isNaN(fecha.getTime()) ? 'Sin fecha' : formatoFechaSugerencia.format(fecha)
 }
 
+function milisegundosSugerencia(s) {
+  const valor = s?.createdAt
+  if (!valor) return 0
+  if (typeof valor.toMillis === 'function') return valor.toMillis()
+  if (typeof valor.seconds === 'number') return valor.seconds * 1000
+  const fecha = new Date(valor)
+  return Number.isNaN(fecha.getTime()) ? 0 : fecha.getTime()
+}
+
+// Las más recientes primero. Así la primera tarjeta siempre es la última que llegó.
+function ordenarSugerencias(lista) {
+  return [...lista].sort((a, b) => {
+    const diferencia = milisegundosSugerencia(b) - milisegundosSugerencia(a)
+    if (diferencia !== 0) return diferencia
+    return String(b.id || '').localeCompare(String(a.id || ''))
+  })
+}
+
+let cancelarSugerencias = null
+
+// El buzón se actualiza solo: si alguien envía una sugerencia mientras Lina
+// tiene Inicio abierto, aparece sin recargar la página.
+function escucharSugerencias() {
+  if (!auth.esAdmin || cancelarSugerencias) return
+  cargandoSugerencias.value = true
+  errorSugerencias.value = ''
+  cancelarSugerencias = onSnapshot(
+    collection(db, 'sugerenciasPoliticas'),
+    (snapshot) => {
+      const lista = snapshot.docs.map((d) => ({ id: d.id, ...d.data() }))
+      sugerencias.value = ordenarSugerencias(lista)
+      cargandoSugerencias.value = false
+      errorSugerencias.value = ''
+    },
+    (e) => {
+      console.error('No se pudieron escuchar las sugerencias', e)
+      errorSugerencias.value = 'No se pudieron cargar. Revisa las reglas de Firestore.'
+      cargandoSugerencias.value = false
+    },
+  )
+}
+
+function detenerSugerencias() {
+  if (!cancelarSugerencias) return
+  cancelarSugerencias()
+  cancelarSugerencias = null
+}
+
 async function cargarSugerencias() {
   if (!auth.esAdmin) return
   cargandoSugerencias.value = true
   errorSugerencias.value = ''
   try {
-    const lista = await listar('sugerenciasPoliticas')
-    sugerencias.value = [...lista].reverse()
+    const lista = await listarTodos('sugerenciasPoliticas')
+    sugerencias.value = ordenarSugerencias(lista)
   } catch (e) {
     console.error('No se pudieron cargar las sugerencias', e)
     errorSugerencias.value = 'No se pudieron cargar. Revisa las reglas de Firestore.'
@@ -216,7 +264,8 @@ async function borrarSugerencia(s) {
   }
 }
 
-onMounted(cargarSugerencias)
+onMounted(escucharSugerencias)
+onUnmounted(detenerSugerencias)
 
 // El admin confirma la reserva y se genera el préstamo automático.
 async function confirmarReserva(r) {

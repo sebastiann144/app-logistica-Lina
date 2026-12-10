@@ -3,7 +3,7 @@
 ## Estado actual
 
 - Rama de trabajo: `dev`.
-- Último cambio relevante: revisión con texto editable y vista previa, edición de políticas publicadas y orden manual con flechas; staging desplegado.
+- Último cambio relevante: actualización en tiempo real de Inicio y notificaciones, reservas antiguas visibles y préstamos de carros agrupados por mes; staging desplegado.
 - `main` queda intacta hasta validación.
 - Staging desplegado en: `https://clase-alpha-dev.web.app`
 - Producción (sin tocar): `https://prestamo-revision--carro-alpha.web.app`
@@ -22,6 +22,9 @@
 - Buzón de sugerencias: Lina puede revisar el texto original, corregirlo con vista previa antes de publicarlo, o eliminar la sugerencia desde Inicio.
 - Políticas del Muro: las 8 base, las aprobadas y las nuevas se guardan en `politicasOperaciones`; solo Lina puede crearlas, editarlas, ordenarlas con flechas o eliminarlas desde el Muro.
 - Préstamos: al registrar hora de entrada queda `Devuelto` automáticamente (Prestamo Carros y Muro).
+- Inicio, el menú y el buzón se actualizan en tiempo real: una reserva o sugerencia nueva aparece sin recargar la página.
+- Las reservas y préstamos antiguos sin `createdAt` ya no quedan fuera de las listas ni de las alertas.
+- Préstamo de carros usa todo el ancho y agrupa reservas y préstamos por mes en tarjetas que se abren y cierran.
 
 ## Validar en local
 
@@ -82,6 +85,8 @@ URLs:
 - [ ] Hoja vencida se abre en blanco.
 - [ ] Buzón: revisar una sugerencia, editar el texto y ver la vista previa antes de publicar.
 - [ ] Muro: editar una política, subirla/bajarla con las flechas y eliminar con la X.
+- [ ] Inicio: crear una reserva desde otra pestaña y verla aparecer sin recargar.
+- [ ] Préstamo de carros: abrir y cerrar los meses de reservas y préstamos.
 - [ ] Consola del navegador sin errores rojos.
 
 ## Rollback
