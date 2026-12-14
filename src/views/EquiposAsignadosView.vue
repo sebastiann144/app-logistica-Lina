@@ -7,6 +7,7 @@
 import { computed, onMounted, ref, watch } from 'vue'
 import AccesoriosSelect from '@/components/equipos/AccesoriosSelect.vue'
 import BaseModal from '@/components/ui/BaseModal.vue'
+import FirmaCanvas from '@/components/ui/FirmaCanvas.vue'
 import { collection, crear, db, doc, listar, writeBatch } from '@/services/firestore'
 import { useAuthStore } from '@/stores/auth'
 import { useDatosStore } from '@/stores/datos'
@@ -41,6 +42,13 @@ const clave = (value) => String(value || '').toUpperCase().replace(/[^A-Z0-9]/g,
 const nombreEquipo = (e) => [e.tipo, e.marca, e.modelo].filter(Boolean).join(' ') || 'Equipo'
 const codigoDe = (e) => e.codigo || e.referencia || e.numInventario || e.id
 const legadoActivo = (e) => !e.devFecha && !e.devRecibido && (e.respNombre || e.entRecibido)
+
+// Abre la firma guardada en otra pestaña.
+function verFirma(dataUrl) {
+  if (!dataUrl) return
+  const ventana = window.open()
+  if (ventana) ventana.document.write(`<img src="${dataUrl}" style="max-width:100%">`)
+}
 
 // Enlaza un equipo antiguo con su registro del inventario por código, serial
 // o consecutivo y tipo.
@@ -244,6 +252,9 @@ const filasHistorial = computed(() => {
         mov: 'Asignación anterior',
         codigo: e.numInventario || e.codigo || '-',
         persona: e.respNombre || e.entRecibido || '-',
+        firma: '',
+        activa: false,
+        asignacion: null,
       },
     ]
     if (e.devFecha) {
@@ -252,6 +263,9 @@ const filasHistorial = computed(() => {
         mov: 'Devolución',
         codigo: e.numInventario || e.codigo || '-',
         persona: e.respNombre || e.entRecibido || '-',
+        firma: '',
+        activa: false,
+        asignacion: null,
       })
     }
     return filas
@@ -261,6 +275,9 @@ const filasHistorial = computed(() => {
     mov: a.estado === 'Activa' ? 'Asignación' : 'Devolución',
     codigo: a.codigo || '-',
     persona: a.personaNombre || '-',
+    firma: a.firma || '',
+    activa: a.estado === 'Activa',
+    asignacion: a,
   }))
   return [...actuales, ...antiguos].sort((a, b) => String(b.fecha).localeCompare(String(a.fecha)))
 })
@@ -308,10 +325,24 @@ function mostrarHistorial(e) {
 // ---------------------------------------------------------------
 // Selectores de los modales
 // ---------------------------------------------------------------
-const opcionesPersonas = computed(() => personas.value.filter((p) => p.estado !== 'Inactivo'))
-const opcionesEquipos = computed(() =>
-  inventario.value.filter((e) => !invEsComun(e) && estado(e) === 'Disponible'),
-)
+const opcionesPersonas = computed(() => {
+  const activas = personas.value.filter((p) => p.estado !== 'Inactivo')
+  const actualId = formAsignacion.value.persona
+  if (actualId && !activas.some((p) => p.id === actualId)) {
+    const actual = personas.value.find((p) => p.id === actualId)
+    if (actual) return [actual, ...activas]
+  }
+  return activas
+})
+const opcionesEquipos = computed(() => {
+  const disponibles = inventario.value.filter((e) => !invEsComun(e) && estado(e) === 'Disponible')
+  const actualId = formAsignacion.value.equipo
+  if (actualId && !disponibles.some((e) => e.id === actualId)) {
+    const actual = inventario.value.find((e) => e.id === actualId)
+    if (actual) return [actual, ...disponibles]
+  }
+  return disponibles
+})
 const opcionesDevolucion = computed(() => {
   const activas = asignaciones.value.filter((a) => a.estado === 'Activa' && a.origen !== 'equiposOficina')
   const antiguas = legado.value.filter(legadoActivo)
@@ -339,6 +370,8 @@ const formAsignacion = ref({
   estadoFisico: 'Bueno',
   accesorios: '',
   observaciones: '',
+  firma: '',
+  edicionId: '',
 })
 const formDevolucion = ref({
   asignacion: '',
@@ -368,6 +401,26 @@ function abrirAsignacion() {
     estadoFisico: 'Bueno',
     accesorios: '',
     observaciones: '',
+    firma: '',
+    edicionId: '',
+  }
+  modalAsignacion.value = true
+}
+
+// Abre una asignación activa para revisar o completar la firma.
+function editarAsignacion(asignacion) {
+  if (!puedeEditar()) return alert('Acceso administrativo requerido.')
+  if (!asignacion?.id) return
+  formAsignacion.value = {
+    persona: asignacion.personaId || '',
+    equipo: asignacion.equipoId || '',
+    fecha: asignacion.fechaEntrega || hoy(),
+    responsable: asignacion.responsableEntrega || '',
+    estadoFisico: asignacion.estadoFisico || 'Bueno',
+    accesorios: asignacion.accesorios || '',
+    observaciones: asignacion.observaciones || '',
+    firma: asignacion.firma || '',
+    edicionId: asignacion.id,
   }
   modalAsignacion.value = true
 }
@@ -459,10 +512,31 @@ async function guardarPersona() {
   }
 }
 
-// Crea la asignación, el movimiento y actualiza el inventario de una sola vez.
+// Crea la asignación o actualiza la firma de una asignación activa.
 async function guardarAsignacion() {
   if (!puedeEditar()) return
   const f = formAsignacion.value
+
+  // Edición: solo actualiza firma y observaciones de la asignación activa.
+  if (f.edicionId) {
+    try {
+      const batch = writeBatch(db)
+      batch.update(doc(db, 'asignacionesEquipos', f.edicionId), {
+        firma: f.firma || '',
+        observaciones: f.observaciones || '',
+        updatedAt: new Date(),
+        updatedByEmail: auth.usuario?.email || '',
+      })
+      await batch.commit()
+      modalAsignacion.value = false
+      await recargarTodo()
+      alert('Asignación actualizada.')
+    } catch (err) {
+      alert('No se pudo actualizar la asignación: ' + err.message)
+    }
+    return
+  }
+
   const e = inventario.value.find((x) => x.id === f.equipo)
   const p = personas.value.find((x) => x.id === f.persona)
   if (!e || !p) return alert('Seleccione persona y equipo.')
@@ -479,6 +553,7 @@ async function guardarAsignacion() {
     estadoFisico: f.estadoFisico,
     accesorios: f.accesorios,
     observaciones: f.observaciones,
+    firma: f.firma || '',
     estado: 'Activa',
     createdBy: auth.usuario?.uid,
     createdByEmail: auth.usuario?.email,
@@ -725,7 +800,14 @@ async function guardarDevolucion() {
           <div class="table-wrap">
             <table>
               <thead>
-                <tr><th>Fecha</th><th>Movimiento</th><th>Código</th><th>Persona</th></tr>
+                <tr>
+                  <th>Fecha</th>
+                  <th>Movimiento</th>
+                  <th>Código</th>
+                  <th>Persona</th>
+                  <th>Firma</th>
+                  <th>Acción</th>
+                </tr>
               </thead>
               <tbody>
                 <tr v-for="(r, i) in filasHistorial" :key="i">
@@ -733,6 +815,27 @@ async function guardarDevolucion() {
                   <td>{{ r.mov }}</td>
                   <td>{{ r.codigo }}</td>
                   <td>{{ r.persona }}</td>
+                  <td>
+                    <img
+                      v-if="r.firma"
+                      :src="r.firma"
+                      alt="Firma"
+                      title="Ver firma"
+                      style="height: 30px; cursor: pointer"
+                      @click="verFirma(r.firma)"
+                    />
+                    <span v-else style="color: #9ca3af">—</span>
+                  </td>
+                  <td>
+                    <button
+                      v-if="r.activa && r.asignacion"
+                      class="btn btn-outline btn-sm"
+                      @click="editarAsignacion(r.asignacion)"
+                    >
+                      Editar
+                    </button>
+                    <span v-else style="color: #9ca3af">—</span>
+                  </td>
                 </tr>
               </tbody>
             </table>
@@ -824,11 +927,11 @@ async function guardarDevolucion() {
 
     <!-- Modal de asignación -->
     <BaseModal :abierto="modalAsignacion" ancho="680px" @cerrar="modalAsignacion = false">
-      <h2>Nueva asignación</h2>
+      <h2>{{ formAsignacion.edicionId ? 'Editar asignación' : 'Nueva asignación' }}</h2>
       <form @submit.prevent="guardarAsignacion">
         <div>
           <label>Persona</label>
-          <select v-model="formAsignacion.persona" required>
+          <select v-model="formAsignacion.persona" :required="!formAsignacion.edicionId" :disabled="!!formAsignacion.edicionId">
             <option value="">Seleccione...</option>
             <option v-for="p in opcionesPersonas" :key="p.id" :value="p.id">
               {{ p.nombre }} — {{ p.documento || '' }}
@@ -837,18 +940,18 @@ async function guardarDevolucion() {
         </div>
         <div>
           <label>Equipo disponible</label>
-          <select v-model="formAsignacion.equipo" required>
+          <select v-model="formAsignacion.equipo" :required="!formAsignacion.edicionId" :disabled="!!formAsignacion.edicionId">
             <option value="">Seleccione...</option>
             <option v-for="e in opcionesEquipos" :key="e.id" :value="e.id">
               {{ codigoDe(e) }} — {{ nombreEquipo(e) }}
             </option>
           </select>
         </div>
-        <div><label>Fecha de entrega</label><input v-model="formAsignacion.fecha" type="date" required /></div>
-        <div><label>Responsable de entrega</label><input v-model="formAsignacion.responsable" required /></div>
+        <div><label>Fecha de entrega</label><input v-model="formAsignacion.fecha" type="date" :required="!formAsignacion.edicionId" :disabled="!!formAsignacion.edicionId" /></div>
+        <div><label>Responsable de entrega</label><input v-model="formAsignacion.responsable" :required="!formAsignacion.edicionId" :disabled="!!formAsignacion.edicionId" /></div>
         <div>
           <label>Estado físico</label>
-          <select v-model="formAsignacion.estadoFisico">
+          <select v-model="formAsignacion.estadoFisico" :disabled="!!formAsignacion.edicionId">
             <option>Bueno</option>
             <option>Regular</option>
             <option>Con novedades</option>
@@ -856,7 +959,7 @@ async function guardarDevolucion() {
         </div>
         <div>
           <label>Accesorios</label>
-          <AccesoriosSelect v-model="formAsignacion.accesorios" />
+          <AccesoriosSelect v-model="formAsignacion.accesorios" :disabled="!!formAsignacion.edicionId" />
         </div>
         <div class="full">
           <!-- Datos del equipo elegido -->
@@ -868,6 +971,22 @@ async function guardarDevolucion() {
             </template>
             <template v-else>Seleccione un equipo para cargar sus datos del inventario.</template>
           </div>
+        </div>
+        <div class="full">
+          <details :open="!!formAsignacion.firma || !formAsignacion.edicionId">
+            <summary style="cursor: pointer; font-weight: 600; color: #0f3460; margin-bottom: 0.5rem">
+              Firma de quien recibe el equipo
+              <span style="font-weight: 400; color: #6b7280">
+                {{ formAsignacion.firma ? '(firma guardada)' : '(sin firma)' }}
+              </span>
+            </summary>
+            <div style="margin-top: 0.5rem">
+              <FirmaCanvas v-model="formAsignacion.firma" :alto="150" />
+              <p style="font-size: 0.75rem; color: #6b7280; margin: 0.35rem 0 0">
+                Dibuja la firma con el mouse o con el dedo dentro del recuadro.
+              </p>
+            </div>
+          </details>
         </div>
         <div class="full"><label>Observaciones</label><textarea v-model="formAsignacion.observaciones" rows="2" /></div>
         <div class="full" style="display: flex; justify-content: flex-end; gap: 0.5rem">
