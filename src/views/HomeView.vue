@@ -559,13 +559,9 @@ async function confirmarReserva(r) {
             <div
               v-for="i in g.items"
               :key="i.key"
-              style="
-                display: flex;
-                align-items: center;
-                gap: 0.5rem;
-                font-size: 0.8rem;
-                padding: 0.2rem 0;
-              "
+              class="alerta-item"
+              title="Marcar como revisada"
+              @click="ocultarAlerta(i.key)"
             >
               <span
                 style="width: 6px; height: 6px; border-radius: 50%; flex-shrink: 0"
@@ -574,9 +570,9 @@ async function confirmarReserva(r) {
               <span style="color: #374151; flex: 1">{{ i.msg }}</span>
               <button
                 class="btn-ocultar"
-                title="Ocultar esta alerta"
-                aria-label="Ocultar esta alerta"
-                @click="ocultarAlerta(i.key)"
+                title="Marcar como revisada"
+                aria-label="Marcar como revisada"
+                @click.stop="ocultarAlerta(i.key)"
               >
                 ×
               </button>
@@ -906,7 +902,22 @@ async function confirmarReserva(r) {
   flex-wrap: wrap;
 }
 
-/* Botón pequeño para quitar una alerta concreta. */
+/* Fila de alerta: al hacer clic se marca como revisada y sale del contador. */
+.alerta-item {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.8rem;
+  padding: 0.35rem 0.4rem;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.alerta-item:hover {
+  background: #f9fafb;
+}
+
+/* Botón pequeño para marcar una alerta como revisada. */
 .btn-ocultar {
   width: 24px;
   height: 24px;
