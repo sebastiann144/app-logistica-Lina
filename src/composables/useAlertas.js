@@ -6,33 +6,37 @@ import { useFiltroStore } from '@/stores/filtro'
 import { diffDias, hoy } from '@/utils/fechas'
 
 const ALERTAS_OCULTAS_KEY = 'clase-alpha-alertas-ocultas'
+const ALERTAS_VISTAS_KEY = 'clase-alpha-alertas-vistas'
 
-// La lista vive fuera de la función para que Inicio, el menú lateral y el menú
-// del celular compartan las mismas alertas ocultas.
-const alertasOcultas = ref(leerAlertasOcultas())
+// Estas listas viven fuera de la función para que Inicio, el menú lateral y el
+// menú del celular cuenten exactamente lo mismo. "Vistas" baja del contador;
+// "ocultas" además las quita de la lista.
+const alertasOcultas = ref(leerSet(ALERTAS_OCULTAS_KEY))
+const alertasVistas = ref(leerSet(ALERTAS_VISTAS_KEY))
 
-function leerAlertasOcultas() {
+function leerSet(key) {
   try {
-    const guardadas = JSON.parse(localStorage.getItem(ALERTAS_OCULTAS_KEY) || '[]')
+    const guardadas = JSON.parse(localStorage.getItem(key) || '[]')
     return new Set(Array.isArray(guardadas) ? guardadas : [])
   } catch {
     return new Set()
   }
 }
 
-function guardarAlertasOcultas() {
+function guardarSet(key, conjunto) {
   try {
-    localStorage.setItem(ALERTAS_OCULTAS_KEY, JSON.stringify([...alertasOcultas.value]))
+    localStorage.setItem(key, JSON.stringify([...conjunto]))
   } catch {
     // Si el navegador bloquea el almacenamiento, sigue funcionando en esta sesión.
   }
 }
 
-// Si Lina oculta una alerta en otra pestaña, el menú y la vista se enteran.
+// Si Lina cambia una alerta en otra pestaña, el menú y la vista se enteran.
 if (typeof window !== 'undefined') {
   window.addEventListener('storage', (evento) => {
-    if (evento.key === ALERTAS_OCULTAS_KEY || evento.key === null) {
-      alertasOcultas.value = leerAlertasOcultas()
+    if (evento.key === ALERTAS_OCULTAS_KEY || evento.key === ALERTAS_VISTAS_KEY || evento.key === null) {
+      alertasOcultas.value = leerSet(ALERTAS_OCULTAS_KEY)
+      alertasVistas.value = leerSet(ALERTAS_VISTAS_KEY)
     }
   })
 }
@@ -327,46 +331,68 @@ export function useAlertas() {
       }
     })
 
-    // Se quitan las alertas que la administradora ya ocultó. Si una alerta
-    // cambia de tipo (por ejemplo, de próxima a crítica), vuelve a aparecer.
+    // Se quitan solo las alertas ocultadas con la X. Las revisadas se quedan
+    // en la lista, pero se marcan para no contar en el badge del menú.
     return categorias
       .map((g) => {
-        const items = g.items.filter((i) => !alertasOcultas.value.has(i.key))
+        const items = g.items
+          .filter((i) => !alertasOcultas.value.has(i.key))
+          .map((i) => ({ ...i, revisada: alertasVistas.value.has(i.key) }))
+        const pendientes = items.filter((i) => !i.revisada)
         return {
           ...g,
           items,
-          danger: items.filter((i) => i.tipo === 'danger').length,
-          warning: items.filter((i) => i.tipo === 'warning').length,
+          danger: pendientes.filter((i) => i.tipo === 'danger').length,
+          warning: pendientes.filter((i) => i.tipo === 'warning').length,
         }
       })
       .filter((g) => g.items.length)
   })
 
-  // Número total de alertas que se ven en Inicio.
+  // Número total de alertas pendientes. Las revisadas siguen visibles, pero ya
+  // no suman al contador del menú.
   const totalAlertas = computed(() =>
-    categoriasAlertas.value.reduce((total, grupo) => total + grupo.items.length, 0),
+    categoriasAlertas.value.reduce(
+      (total, grupo) => total + grupo.items.filter((i) => !i.revisada).length,
+      0,
+    ),
   )
 
   const hayOcultas = computed(() => alertasOcultas.value.size > 0)
+  const hayRevisadas = computed(() => alertasVistas.value.size > 0)
 
+  // Marca una alerta como revisada: baja del contador, pero sigue en la lista.
+  function marcarAlertaRevisada(key) {
+    if (!key || alertasVistas.value.has(key)) return
+    alertasVistas.value = new Set([...alertasVistas.value, key])
+    guardarSet(ALERTAS_VISTAS_KEY, alertasVistas.value)
+  }
+
+  // Marca como revisadas todas las alertas visibles en este momento.
+  function marcarTodasAlertasRevisadas() {
+    const keys = categoriasAlertas.value.flatMap((grupo) => grupo.items.map((item) => item.key))
+    if (!keys.length) return
+    alertasVistas.value = new Set([...alertasVistas.value, ...keys])
+    guardarSet(ALERTAS_VISTAS_KEY, alertasVistas.value)
+  }
+
+  // La X sigue ocultando la alerta de la lista.
   function ocultarAlerta(key) {
     if (!key) return
     alertasOcultas.value = new Set([...alertasOcultas.value, key])
-    guardarAlertasOcultas()
-  }
-
-  // Oculta las alertas que están visibles en este momento.
-  function limpiarAlertas() {
-    const keys = categoriasAlertas.value.flatMap((grupo) => grupo.items.map((item) => item.key))
-    if (!keys.length) return
-    alertasOcultas.value = new Set([...alertasOcultas.value, ...keys])
-    guardarAlertasOcultas()
+    guardarSet(ALERTAS_OCULTAS_KEY, alertasOcultas.value)
   }
 
   // Devuelve todas las alertas ocultas a la lista.
   function restaurarAlertas() {
     alertasOcultas.value = new Set()
-    guardarAlertasOcultas()
+    guardarSet(ALERTAS_OCULTAS_KEY, alertasOcultas.value)
+  }
+
+  // Vuelven a contar las alertas antes marcadas como revisadas.
+  function restaurarRevisiones() {
+    alertasVistas.value = new Set()
+    guardarSet(ALERTAS_VISTAS_KEY, alertasVistas.value)
   }
 
   return {
@@ -374,8 +400,11 @@ export function useAlertas() {
     categoriasAlertas,
     totalAlertas,
     hayOcultas,
+    hayRevisadas,
+    marcarAlertaRevisada,
+    marcarTodasAlertasRevisadas,
     ocultarAlerta,
-    limpiarAlertas,
     restaurarAlertas,
+    restaurarRevisiones,
   }
 }

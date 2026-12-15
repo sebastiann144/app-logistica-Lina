@@ -29,9 +29,12 @@ const {
   reservasPendientes,
   categoriasAlertas,
   hayOcultas,
+  hayRevisadas,
+  marcarAlertaRevisada,
+  marcarTodasAlertasRevisadas,
   ocultarAlerta,
-  limpiarAlertas,
   restaurarAlertas,
+  restaurarRevisiones,
 } = useAlertas()
 
 // Cuenta las hojas de ruta actuales; los registros antiguos quedan fuera.
@@ -44,10 +47,9 @@ const resumenDespacho = computed(() => {
   return { total: rutas.length, delMes, ultima }
 })
 
-// Oculta las alertas visibles. No borra los datos de origen.
-function limpiarTodasAlertas() {
-  if (!confirm('¿Ocultar todas las alertas visibles? Los datos no se borran.')) return
-  limpiarAlertas()
+// Marca las alertas visibles como revisadas: bajan del contador y siguen en la lista.
+function revisarTodasAlertas() {
+  marcarTodasAlertasRevisadas()
 }
 
 // Buzón de sugerencias. Solo lo carga el administrador.
@@ -509,15 +511,18 @@ async function confirmarReserva(r) {
           <h2 style="margin: 0; font-size: 1rem; color: #0f3460">Alertas Operativas</h2>
         </div>
         <div class="alertas-acciones">
+          <button v-if="hayRevisadas" class="btn btn-sm btn-outline" @click="restaurarRevisiones">
+            Restaurar contador
+          </button>
           <button v-if="hayOcultas" class="btn btn-sm btn-outline" @click="restaurarAlertas">
             Restaurar ocultas
           </button>
           <button
             v-if="categoriasAlertas.length"
             class="btn btn-sm btn-outline"
-            @click="limpiarTodasAlertas"
+            @click="revisarTodasAlertas"
           >
-            Limpiar alertas
+            Marcar todas como revisadas
           </button>
         </div>
       </div>
@@ -560,18 +565,20 @@ async function confirmarReserva(r) {
               v-for="i in g.items"
               :key="i.key"
               class="alerta-item"
-              title="Marcar como revisada"
-              @click="ocultarAlerta(i.key)"
+              :class="{ 'alerta-revisada': i.revisada }"
+              :title="i.revisada ? 'Ya revisada' : 'Marcar como revisada'"
+              @click="marcarAlertaRevisada(i.key)"
             >
               <span
                 style="width: 6px; height: 6px; border-radius: 50%; flex-shrink: 0"
                 :style="{ background: i.tipo === 'danger' ? '#dc2626' : '#f59e0b' }"
               />
-              <span style="color: #374151; flex: 1">{{ i.msg }}</span>
+              <span style="flex: 1">{{ i.msg }}</span>
+              <span v-if="i.revisada" class="badge tag-revisada">Revisada</span>
               <button
                 class="btn-ocultar"
-                title="Marcar como revisada"
-                aria-label="Marcar como revisada"
+                title="Ocultar esta alerta"
+                aria-label="Ocultar esta alerta"
                 @click.stop="ocultarAlerta(i.key)"
               >
                 ×
@@ -902,7 +909,7 @@ async function confirmarReserva(r) {
   flex-wrap: wrap;
 }
 
-/* Fila de alerta: al hacer clic se marca como revisada y sale del contador. */
+/* Fila de alerta: al hacer clic se marca como revisada, baja del contador y se queda en la lista. */
 .alerta-item {
   display: flex;
   align-items: center;
@@ -917,7 +924,21 @@ async function confirmarReserva(r) {
   background: #f9fafb;
 }
 
-/* Botón pequeño para marcar una alerta como revisada. */
+.alerta-revisada {
+  background: #f3f4f6;
+  color: #6b7280;
+}
+
+.alerta-revisada > span:nth-child(2) {
+  text-decoration: line-through;
+}
+
+.tag-revisada {
+  background: #e5e7eb;
+  color: #4b5563;
+}
+
+/* Botón pequeño para ocultar una alerta concreta. */
 .btn-ocultar {
   width: 24px;
   height: 24px;
