@@ -231,7 +231,8 @@ function abrirModalPrestamo(item) {
   if (!item) borradorPrestamo.reiniciar()
 }
 
-// Con item se edita; sin item se crea una reserva nueva.
+// Con item se edita; sin item se crea una reserva nueva. Editar queda abierto
+// para Lina y para visitantes; Confirmar y Eliminar siguen solo para admin.
 function abrirModalReserva(item) {
   formReserva.value = item
     ? {
@@ -415,6 +416,7 @@ async function eliminarReserva(r) {
               <th>Salida</th>
               <th>Hora</th>
               <th>Tiempo</th>
+              <th>Acciones</th>
             </tr>
           </thead>
           <tbody>
@@ -424,6 +426,13 @@ async function eliminarReserva(r) {
               <td>{{ p.fechaSalida }}</td>
               <td>{{ p.horaSalida || '-' }}</td>
               <td class="pc-time">{{ tiempoTranscurrido(p) }}</td>
+              <td>
+                <div class="pc-actions">
+                  <button class="btn btn-sm btn-outline" @click="abrirModalPrestamo(p)">
+                    Editar
+                  </button>
+                </div>
+              </td>
             </tr>
           </tbody>
         </table>
@@ -475,7 +484,7 @@ async function eliminarReserva(r) {
                     <th>Fecha</th>
                     <th>Hora</th>
                     <th>Estado</th>
-                    <th v-if="auth.esAdmin">Acciones</th>
+                    <th>Acciones</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -492,10 +501,10 @@ async function eliminarReserva(r) {
                         {{ r.estado === 'Solicitado' ? 'Solicitado' : 'Pendiente' }}
                       </span>
                     </td>
-                    <td v-if="auth.esAdmin">
+                    <td>
                       <div class="pc-actions">
                         <button
-                          v-if="r.estado !== 'Solicitado'"
+                          v-if="auth.esAdmin && r.estado !== 'Solicitado'"
                           class="btn btn-sm btn-outline"
                           style="color:#065f46;border-color:#065f46"
                           @click="confirmarReserva(r)"
@@ -505,7 +514,11 @@ async function eliminarReserva(r) {
                         <button class="btn btn-sm btn-outline" @click="abrirModalReserva(r)">
                           Editar
                         </button>
-                        <button class="btn btn-sm btn-danger" @click="eliminarReserva(r)">
+                        <button
+                          v-if="auth.esAdmin"
+                          class="btn btn-sm btn-danger"
+                          @click="eliminarReserva(r)"
+                        >
                           Eliminar
                         </button>
                       </div>

@@ -720,8 +720,8 @@ function verFirma(dataUrl) {
               >
                 ✓
               </button>
+              <!-- Editar queda disponible también para quien entra sin sesión. -->
               <button
-                v-if="auth.esAdmin"
                 class="btn btn-sm btn-outline muro-reserva-btn"
                 title="Editar reserva"
                 @click="abrirModalReserva(r)"
