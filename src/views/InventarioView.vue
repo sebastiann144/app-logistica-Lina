@@ -7,10 +7,12 @@ import { computed, ref } from 'vue'
 import BaseModal from '@/components/ui/BaseModal.vue'
 import { actualizar, crear, eliminar } from '@/services/firestore'
 import { useDatosStore } from '@/stores/datos'
+import { hoy } from '@/utils/fechas'
 import {
   INV_TIPOS,
   esSinAsignar,
   invAsignaciones,
+  invEsBaja,
   invEsComun,
   invEstaAsignado,
   invRef,
@@ -20,6 +22,17 @@ import {
 } from '@/utils/inventario'
 
 const datos = useDatosStore()
+
+// Motivos que se pueden elegir al dar de baja un equipo.
+const MOTIVOS_BAJA = [
+  'Obsolescencia',
+  'Daño irreparable',
+  'Fin de vida útil',
+  'Pérdida',
+  'Robo',
+  'Venta / donación',
+  'Otro',
+]
 
 // El inventario ya viene normalizado del store.
 const inventario = computed(() => datos.inventario)
@@ -118,10 +131,13 @@ const inventarioFiltrado = computed(() => {
       if (!txt.includes(busqueda)) return false
     }
     if (filtroRef.value && invRef(e) !== filtroRef.value) return false
-    if (filtroAsig.value === 'asignable' && invEsComun(e)) return false
+    if (filtroAsig.value === 'asignable' && (invEsComun(e) || invEsBaja(e))) return false
     if (filtroAsig.value === 'comun' && !invEsComun(e)) return false
-    if (filtroAsig.value === 'asignado' && (invEsComun(e) || !invEstaAsignado(e))) return false
-    if (filtroAsig.value === 'disponible' && (invEsComun(e) || invEstaAsignado(e))) return false
+    if (filtroAsig.value === 'asignado' && (invEsComun(e) || invEsBaja(e) || !invEstaAsignado(e)))
+      return false
+    if (filtroAsig.value === 'disponible' && (invEsComun(e) || invEsBaja(e) || invEstaAsignado(e)))
+      return false
+    if (filtroAsig.value === 'baja' && !invEsBaja(e)) return false
     return true
   })
 })
@@ -131,15 +147,19 @@ const inventarioFiltrado = computed(() => {
 // ---------------------------------------------------------------
 const stats = computed(() => {
   const filtrados = inventarioFiltrado.value
-  const totalUnidades = filtrados.reduce((s, e) => s + invUnidades(e), 0)
-  const asignables = filtrados.filter((e) => !invEsComun(e))
-  const comunes = filtrados.filter((e) => invEsComun(e))
+  // Los dados de baja se cuentan aparte y no suman a los activos.
+  const activos = filtrados.filter((e) => !invEsBaja(e))
+  const bajas = filtrados.filter(invEsBaja)
+  const totalUnidades = activos.reduce((s, e) => s + invUnidades(e), 0)
+  const asignables = activos.filter((e) => !invEsComun(e))
+  const comunes = activos.filter((e) => invEsComun(e))
   const unidadesAsignadas = asignables.reduce((s, e) => s + invUnidadesAsignadas(e), 0)
   const unidadesDisponibles = asignables.reduce(
     (s, e) => s + (invUnidades(e) - invUnidadesAsignadas(e)),
     0,
   )
   const unidadesComunes = comunes.reduce((s, e) => s + invUnidades(e), 0)
+  const unidadesBaja = bajas.reduce((s, e) => s + invUnidades(e), 0)
   const valorTotal = filtrados.reduce(
     (sum, e) => sum + (parseInt(e.existencias) || 1) * (parseFloat(e.valor) || 0),
     0,
@@ -149,6 +169,7 @@ const stats = computed(() => {
     unidadesAsignadas,
     unidadesDisponibles,
     unidadesComunes,
+    unidadesBaja,
     totalModelos: filtrados.length,
     valorTotalTexto: valorTotal > 0 ? '$' + valorTotal.toLocaleString('es-CO') : '$0',
   }
@@ -272,6 +293,9 @@ function abrirModalInv(e, refKey) {
       garantia: e.garantia || null,
       espec: e.espec || '',
       obs: e.obs || '',
+      dadoBaja: invEsBaja(e),
+      fechaBaja: e.fechaBaja || '',
+      motivoBaja: e.motivoBaja || 'Obsolescencia',
       asignaciones: filasAsignacion(invAsignaciones(e)),
     }
   } else {
@@ -292,6 +316,9 @@ function abrirModalInv(e, refKey) {
       garantia: null,
       espec: '',
       obs: '',
+      dadoBaja: false,
+      fechaBaja: '',
+      motivoBaja: 'Obsolescencia',
       asignaciones: filasAsignacion([]),
     }
   }
@@ -362,6 +389,7 @@ async function guardarInv() {
     abrirTipoModal()
     return
   }
+  const asignaciones = invLeerAsignaciones()
   const obj = {
     referencia: refCodigo,
     nombreRef: refExist ? refExist.nombreRef : refCodigo,
@@ -377,9 +405,18 @@ async function guardarInv() {
     proveedor: f.proveedor,
     // garantia y espec no se editan en el formulario: se conservan del documento.
     garantia: f.garantia || null,
-    asignaciones: invLeerAsignaciones(),
+    asignaciones,
     espec: f.espec || '',
     obs: f.obs,
+    // Al dar de baja se guarda la fecha y el motivo; al revertir se limpian.
+    dadoBaja: !!f.dadoBaja,
+    fechaBaja: f.dadoBaja ? f.fechaBaja || hoy() : null,
+    motivoBaja: f.dadoBaja ? f.motivoBaja || 'Otro' : '',
+    estadoGestion: f.dadoBaja
+      ? 'Dado de baja'
+      : asignaciones.length
+        ? 'Asignado'
+        : 'Disponible',
   }
   if (f.id) await actualizar('inventario', f.id, obj)
   else await crear('inventario', obj)
@@ -495,6 +532,11 @@ function exportarReporteInv() {
         <div class="inv-stat-num">{{ stats.unidadesComunes }}</div>
         <div class="inv-stat-lbl">Uso común</div>
       </div>
+      <div class="inv-stat inv-stat-sinasig">
+        <div class="inv-stat-icon">⛔</div>
+        <div class="inv-stat-num">{{ stats.unidadesBaja }}</div>
+        <div class="inv-stat-lbl">Dados de baja</div>
+      </div>
       <div class="inv-stat">
         <div class="inv-stat-icon">📋</div>
         <div class="inv-stat-num">{{ stats.totalModelos }}</div>
@@ -527,6 +569,7 @@ function exportarReporteInv() {
         <option value="comun">🏢 Elementos de uso común</option>
         <option value="asignado">👤 Asignados</option>
         <option value="disponible">✅ Disponibles</option>
+        <option value="baja">⛔ Dados de baja</option>
       </select>
       <button
         class="btn btn-sm btn-outline"
@@ -657,46 +700,60 @@ function exportarReporteInv() {
                     </span>
                   </td>
                   <td style="max-width: 220px">
-                    <!-- Situación y responsable -->
-                    <template v-if="!grupo.esAsignable">
-                      <span style="color: #166534; font-size: 0.7rem">🏢 {{ invSituacion(e) }}</span>
-                      <template v-if="asignacionesVisibles(e).length">
-                        <div
-                          v-for="(a, i) in asignacionesVisibles(e)"
-                          :key="i"
-                          style="font-size: 0.7rem; line-height: 1.4; color: #334155"
-                        >
-                          {{ textoAsignacion(a) }}
-                        </div>
-                        <div style="font-size: 0.65rem; color: #94a3b8">{{ resumenComun(e) }}</div>
-                      </template>
+                    <template v-if="invEsBaja(e)">
+                      <div><span class="badge badge-red">⛔ Dado de baja</span></div>
                       <div
-                        v-else-if="ubicacionComun(e)"
-                        style="font-size: 0.7rem; color: #64748b"
+                        v-if="e.fechaBaja"
+                        style="font-size: 0.68rem; color: #b91c1c; margin-top: 0.15rem"
                       >
-                        📍 {{ ubicacionComun(e) }}
+                        {{ e.fechaBaja }}
                       </div>
-                      <div v-else style="font-size: 0.7rem; color: #94a3b8">Sin asignaciones</div>
-                    </template>
-                    <template v-else-if="invAsignaciones(e).length">
-                      <div
-                        v-for="(a, i) in invAsignaciones(e)"
-                        :key="i"
-                        style="font-size: 0.7rem; line-height: 1.4"
-                      >
-                        {{ textoAsignacion(a) }}
-                      </div>
-                      <div
-                        v-if="!invEstaAsignado(e)"
-                        style="font-size: 0.65rem; color: #2563eb"
-                      >
-                        ✅ Disponible
+                      <div v-if="e.motivoBaja" style="font-size: 0.65rem; color: #9ca3af">
+                        {{ e.motivoBaja }}
                       </div>
                     </template>
                     <template v-else>
-                      <span style="color: #2563eb; font-size: 0.7rem">
-                        ✅ Disponible · sin responsable
-                      </span>
+                      <!-- Situación y responsable -->
+                      <template v-if="!grupo.esAsignable">
+                        <span style="color: #166534; font-size: 0.7rem">🏢 {{ invSituacion(e) }}</span>
+                        <template v-if="asignacionesVisibles(e).length">
+                          <div
+                            v-for="(a, i) in asignacionesVisibles(e)"
+                            :key="i"
+                            style="font-size: 0.7rem; line-height: 1.4; color: #334155"
+                          >
+                            {{ textoAsignacion(a) }}
+                          </div>
+                          <div style="font-size: 0.65rem; color: #94a3b8">{{ resumenComun(e) }}</div>
+                        </template>
+                        <div
+                          v-else-if="ubicacionComun(e)"
+                          style="font-size: 0.7rem; color: #64748b"
+                        >
+                          📍 {{ ubicacionComun(e) }}
+                        </div>
+                        <div v-else style="font-size: 0.7rem; color: #94a3b8">Sin asignaciones</div>
+                      </template>
+                      <template v-else-if="invAsignaciones(e).length">
+                        <div
+                          v-for="(a, i) in invAsignaciones(e)"
+                          :key="i"
+                          style="font-size: 0.7rem; line-height: 1.4"
+                        >
+                          {{ textoAsignacion(a) }}
+                        </div>
+                        <div
+                          v-if="!invEstaAsignado(e)"
+                          style="font-size: 0.65rem; color: #2563eb"
+                        >
+                          ✅ Disponible
+                        </div>
+                      </template>
+                      <template v-else>
+                        <span style="color: #2563eb; font-size: 0.7rem">
+                          ✅ Disponible · sin responsable
+                        </span>
+                      </template>
                     </template>
                   </td>
                   <td style="text-align: right; white-space: nowrap">
@@ -792,6 +849,58 @@ function exportarReporteInv() {
             <option value="Nuevo">Nuevo</option>
             <option value="Usado">Usado</option>
           </select>
+        </div>
+
+        <div
+          class="full"
+          style="
+            background: #fef2f2;
+            border: 1px solid #fecaca;
+            border-radius: 8px;
+            padding: 0.65rem 0.75rem;
+          "
+        >
+          <label
+            style="
+              display: flex;
+              align-items: center;
+              gap: 0.45rem;
+              font-size: 0.8rem;
+              font-weight: 600;
+              color: #991b1b;
+              cursor: pointer;
+            "
+          >
+            <input v-model="form.dadoBaja" type="checkbox" style="width: auto" />
+            ⛔ Este equipo está dado de baja
+          </label>
+          <div
+            :style="{
+              display: form.dadoBaja ? 'grid' : 'none',
+              gridTemplateColumns: '1fr 1fr',
+              gap: '0.5rem',
+              marginTop: '0.5rem',
+            }"
+          >
+            <div>
+              <label style="font-size: 0.75rem; font-weight: 500; color: #374151">
+                Fecha de baja
+              </label>
+              <input v-model="form.fechaBaja" type="date" />
+            </div>
+            <div>
+              <label style="font-size: 0.75rem; font-weight: 500; color: #374151">Motivo</label>
+              <select v-model="form.motivoBaja">
+                <option v-for="motivo in MOTIVOS_BAJA" :key="motivo" :value="motivo">
+                  {{ motivo }}
+                </option>
+              </select>
+            </div>
+          </div>
+          <small style="display: block; color: #b91c1c; font-size: 0.7rem; margin-top: 0.35rem">
+            El equipo deja de contar como disponible y no se puede asignar. Su historial se
+            conserva.
+          </small>
         </div>
 
         <div

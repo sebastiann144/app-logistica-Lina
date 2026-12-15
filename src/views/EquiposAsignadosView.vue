@@ -12,7 +12,13 @@ import { collection, crear, db, doc, listar, writeBatch } from '@/services/fires
 import { useAuthStore } from '@/stores/auth'
 import { useDatosStore } from '@/stores/datos'
 import { hoy } from '@/utils/fechas'
-import { esSinAsignar, invEsComun, invEstaAsignado } from '@/utils/inventario'
+import {
+  esSinAsignar,
+  invEsBaja,
+  invEsComun,
+  invEstaAsignado,
+  invUnidades,
+} from '@/utils/inventario'
 
 const auth = useAuthStore()
 const datos = useDatosStore()
@@ -77,8 +83,10 @@ function equipoInventario(legacy) {
   )
 }
 
-// Estado del equipo en el inventario.
+// Estado del equipo en el inventario. Los dados de baja se separan primero
+// para que no sigan contando como disponibles ni se puedan asignar.
 function estado(e) {
+  if (invEsBaja(e)) return 'Dado de baja'
   if (invEsComun(e)) return 'Uso común'
   if (e.asignacionActivaId || e.estadoGestion === 'Asignado') return 'Asignado'
   if (
@@ -95,15 +103,11 @@ function estado(e) {
 
 // Color de la etiqueta según el estado.
 function claseEstado(s) {
-  return s === 'Asignado'
-    ? 'badge-blue'
-    : s === 'Mantenimiento'
-      ? 'badge-yellow'
-      : s === 'Dañado'
-        ? 'badge-red'
-        : s === 'Uso común'
-          ? 'badge-gray'
-          : 'badge-green'
+  if (s === 'Dado de baja' || s === 'Dañado') return 'badge-red'
+  if (s === 'Asignado') return 'badge-blue'
+  if (s === 'Mantenimiento') return 'badge-yellow'
+  if (s === 'Uso común') return 'badge-gray'
+  return 'badge-green'
 }
 
 // Devoluciones registradas, indexadas por equipo y código.
@@ -179,19 +183,26 @@ onMounted(async () => {
 // Totales y listas
 // ---------------------------------------------------------------
 const asignables = computed(() => inventario.value.filter((e) => !invEsComun(e)))
-const equiposComunes = computed(() => inventario.value.filter((e) => invEsComun(e)))
+const activosAsignables = computed(() => asignables.value.filter((e) => !invEsBaja(e)))
+const equiposComunes = computed(() =>
+  inventario.value.filter((e) => invEsComun(e) && !invEsBaja(e)),
+)
 
 const stats = computed(() => {
-  const lista = asignables.value
+  const lista = activosAsignables.value
   const asignados = lista.filter((e) => estadoVisible(e) === 'Asignado').length
   const disponibles = lista.filter((e) => estadoVisible(e) === 'Disponible').length
   const devueltos = lista.filter((e) => estadoVisible(e) === 'Devuelto').length
+  const bajas = inventario.value
+    .filter(invEsBaja)
+    .reduce((total, e) => total + invUnidades(e), 0)
   return {
     equipos: lista.length,
     disponibles,
     asignados,
     devueltos,
     comunes: equiposComunes.value.length,
+    bajas,
     personas: personas.value.length,
   }
 })
@@ -560,6 +571,7 @@ async function guardarAsignacion() {
     createdAt: new Date(),
   }
   try {
+    if (invEsBaja(e)) return alert('Este equipo está dado de baja y no se puede asignar.')
     if (estado(e) === 'Asignado') return alert('Este equipo ya está asignado.')
     const batch = writeBatch(db)
     const refAsig = doc(collection(db, 'asignacionesEquipos'))
@@ -719,6 +731,7 @@ async function guardarDevolucion() {
         <div class="stat"><div class="num">{{ stats.asignados }}</div><div class="lbl">Asignados</div></div>
         <div class="stat"><div class="num">{{ stats.devueltos }}</div><div class="lbl">Devueltos</div></div>
         <div class="stat"><div class="num">{{ stats.comunes }}</div><div class="lbl">Uso común</div></div>
+        <div class="stat"><div class="num">{{ stats.bajas }}</div><div class="lbl">Dados de baja</div></div>
         <div class="stat"><div class="num">{{ stats.personas }}</div><div class="lbl">Personas</div></div>
       </div>
       <p style="margin: -0.4rem 0 0.8rem; color: #64748b; font-size: 0.72rem">
@@ -737,6 +750,7 @@ async function guardarDevolucion() {
           <option>Disponible</option>
           <option>Asignado</option>
           <option>Devuelto</option>
+          <option>Dado de baja</option>
         </select>
         <button class="btn btn-outline btn-sm" @click="panel('resumen')">Resumen</button>
         <button class="btn btn-outline btn-sm" @click="panel('personas')">Personas</button>

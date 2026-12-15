@@ -77,6 +77,22 @@ export function invEsComun(e) {
   return TIPOS_COMUNES_SIEMPRE.includes(tipo)
 }
 
+// Un equipo dado de baja deja de contar como disponible y no se puede asignar.
+// Se respeta el flag nuevo y también el estado que usaban los registros viejos.
+export function invEsBaja(e) {
+  if (!e) return false
+  if (typeof e.dadoBaja === 'boolean') return e.dadoBaja
+  const texto = String(e.dadoBaja || '')
+    .trim()
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+  return (
+    ['si', 'true', '1'].includes(texto) ||
+    String(e.estadoGestion || '').toLowerCase() === 'dado de baja'
+  )
+}
+
 // Solo cuenta como asignado si hay una persona responsable. Estar en Bodega
 // o Cocina no convierte el equipo en asignado.
 export function invEstaAsignado(e) {
